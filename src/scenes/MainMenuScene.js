@@ -4,9 +4,12 @@ import Button from "../ui/Button.js";
 import AnimatedBackground from "../ui/AnimatedBackground.js";
 
 import ProgressManager from "../systems/ProgressManager.js";
+import TransitionFactory from "../systems/TransitionFactory.js";
+import SettingsManager from "../systems/SettingsManager.js";
 
 import { THEME } from "../config/theme.js";
 import { GAME_CONSTANTS } from "../config/gameConstants.js";
+import { TRANSITION_CONFIG } from "../config/transitionConfig.js";
 
 export default class MainMenuScene extends Phaser.Scene {
   constructor() {
@@ -17,19 +20,16 @@ export default class MainMenuScene extends Phaser.Scene {
     this.stats = ProgressManager.getStats();
 
     this.menuButtons = [];
-
     this.isNavigating = false;
 
     this.backgroundEffect = new AnimatedBackground(this);
 
+    this.transitions = TransitionFactory.create(this);
+
     this.createTitle();
-
     this.createButtons();
-
     this.createStatistics();
-
     this.createFooter();
-
     this.createNotification();
 
     this.layout();
@@ -41,7 +41,9 @@ export default class MainMenuScene extends Phaser.Scene {
     this.events.once("shutdown", () => {
       this.scale.off("resize", this.handleResize, this);
 
-      this.backgroundEffect.destroy();
+      this.notificationTimer?.remove(false);
+
+      this.backgroundEffect?.destroy();
     });
   }
 
@@ -85,7 +87,7 @@ export default class MainMenuScene extends Phaser.Scene {
     });
 
     this.continueButton = new Button(this, 0, 0, {
-      text: `CONTINUE — LEVEL ${this.stats.highestUnlockedLevel}`,
+      text: `CONTINUE — LEVEL ` + this.stats.highestUnlockedLevel,
 
       color: THEME.COLORS.SUCCESS,
       hoverColor: THEME.COLORS.SUCCESS_HOVER,
@@ -108,15 +110,12 @@ export default class MainMenuScene extends Phaser.Scene {
 
     this.settingsButton = new Button(this, 0, 0, {
       text: "SETTINGS",
-
       color: THEME.COLORS.PANEL_LIGHT,
-
       hoverColor: THEME.COLORS.BORDER,
 
       onClick: () => {
         this.navigateTo("SettingsScene", {
           returnScene: "MainMenuScene",
-
           overlayMode: false,
         });
       },
@@ -210,17 +209,25 @@ export default class MainMenuScene extends Phaser.Scene {
 
   createFooter() {
     this.footer = this.add
-      .text(0, 0, "200 LEVELS  •  8 BRICK TYPES  •  7 POWER-UPS", {
-        fontFamily: THEME.FONT.FAMILY,
-        fontSize: "10px",
-        color: THEME.TEXT.MUTED,
-        align: "center",
-      })
+      .text(
+        0,
+        0,
+        `${GAME_CONSTANTS.LEVELS.TOTAL_LEVELS} LEVELS  •  8 BRICK TYPES  •  7 POWER-UPS`,
+        {
+          fontFamily: THEME.FONT.FAMILY,
+          fontSize: "10px",
+          color: THEME.TEXT.MUTED,
+          align: "center",
+        },
+      )
       .setOrigin(0.5);
   }
 
   createNotification() {
-    this.notificationBackground = this.add.graphics().setDepth(100);
+    this.notificationBackground = this.add
+      .graphics()
+      .setDepth(100)
+      .setVisible(false);
 
     this.notificationText = this.add
       .text(0, 0, "", {
@@ -231,17 +238,12 @@ export default class MainMenuScene extends Phaser.Scene {
         align: "center",
       })
       .setOrigin(0.5)
-      .setDepth(101);
-
-    this.notificationBackground.setVisible(false);
-
-    this.notificationText.setVisible(false);
+      .setDepth(101)
+      .setVisible(false);
   }
 
   showNotification(message) {
-    if (this.notificationTimer) {
-      this.notificationTimer.remove(false);
-    }
+    this.notificationTimer?.remove(false);
 
     const width = this.scale.width;
     const height = this.scale.height;
@@ -299,9 +301,9 @@ export default class MainMenuScene extends Phaser.Scene {
 
     const centerX = width / 2;
 
-    const isLandscape = width > height * 1.3 && width >= 650;
+    const landscape = width > height * 1.3 && width >= 650;
 
-    if (isLandscape) {
+    if (landscape) {
       this.layoutLandscape(width, height);
     } else {
       this.layoutPortrait(width, height, centerX);
@@ -352,11 +354,11 @@ export default class MainMenuScene extends Phaser.Scene {
 
     const statsY = this.settingsButton.y + buttonHeight / 2 + 22;
 
-    this.layoutStatistics(centerX, statsY, buttonWidth, compact ? 110 : 130);
+    const statsHeight = compact ? 110 : 130;
 
-    const showStats = statsY + (compact ? 110 : 130) < height - 24;
+    this.layoutStatistics(centerX, statsY, buttonWidth, statsHeight);
 
-    this.setStatisticsVisible(showStats);
+    this.setStatisticsVisible(statsY + statsHeight < height - 24);
   }
 
   layoutLandscape(width, height) {
@@ -395,7 +397,7 @@ export default class MainMenuScene extends Phaser.Scene {
       buttonHeight * this.menuButtons.length +
       buttonGap * (this.menuButtons.length - 1);
 
-    const startY = (height - totalButtonsHeight) / 2 + buttonHeight / 2;
+    const firstButtonY = (height - totalButtonsHeight) / 2 + buttonHeight / 2;
 
     this.menuButtons.forEach((button, index) => {
       button.resize(buttonWidth, buttonHeight);
@@ -404,7 +406,7 @@ export default class MainMenuScene extends Phaser.Scene {
 
       button.setPosition(
         rightCenter,
-        startY + index * (buttonHeight + buttonGap),
+        firstButtonY + index * (buttonHeight + buttonGap),
       );
     });
 
@@ -515,36 +517,37 @@ export default class MainMenuScene extends Phaser.Scene {
   }
 
   createEntranceAnimation() {
-    this.cameras.main.fadeIn(250, 8, 11, 22);
+    const animate = SettingsManager.get("visualEffectsEnabled");
 
-    this.title.setAlpha(0);
-
-    this.subtitle.setAlpha(0);
-
-    this.tweens.add({
-      targets: [this.title, this.subtitle],
-
-      alpha: 1,
-
-      duration: 450,
-
-      ease: "Quad.easeOut",
-    });
-
-    this.menuButtons.forEach((button, index) => {
-      button.setAlpha(0);
+    if (animate) {
+      this.title.setAlpha(0);
+      this.subtitle.setAlpha(0);
 
       this.tweens.add({
-        targets: button,
+        targets: [this.title, this.subtitle],
 
         alpha: 1,
-
-        delay: 100 + index * 70,
-
-        duration: 250,
-
+        duration: 450,
         ease: "Quad.easeOut",
       });
+
+      this.menuButtons.forEach((button, index) => {
+        button.setAlpha(0);
+
+        this.tweens.add({
+          targets: button,
+          alpha: 1,
+          delay: 100 + index * 70,
+          duration: 250,
+          ease: "Quad.easeOut",
+        });
+      });
+    }
+
+    this.time.delayedCall(0, () => {
+      if (!this.isNavigating) {
+        this.transitions.fadeIn(TRANSITION_CONFIG.DURATIONS.DEFAULT_FADE_IN);
+      }
     });
   }
 
@@ -561,7 +564,9 @@ export default class MainMenuScene extends Phaser.Scene {
   }
 
   navigateTo(sceneName, data = {}) {
-    if (this.isNavigating) return;
+    if (this.isNavigating || this.transitions.isBusy()) {
+      return;
+    }
 
     this.isNavigating = true;
 
@@ -569,14 +574,28 @@ export default class MainMenuScene extends Phaser.Scene {
       button.setEnabled(false);
     });
 
-    this.cameras.main.fadeOut(180, 8, 11, 22);
+    let duration = TRANSITION_CONFIG.DURATIONS.DEFAULT_FADE_OUT;
 
-    this.cameras.main.once("camerafadeoutcomplete", () => {
+    if (sceneName === "LevelSelectScene") {
+      duration = TRANSITION_CONFIG.DURATIONS.MENU_TO_LEVELS;
+    }
+
+    if (sceneName === "SettingsScene") {
+      duration = TRANSITION_CONFIG.DURATIONS.SETTINGS;
+    }
+
+    const started = this.transitions.start(sceneName, data, { duration });
+
+    if (!started) {
       this.scene.start(sceneName, data);
-    });
+    }
   }
 
   handleResize() {
+    if (this.isNavigating) {
+      return;
+    }
+
     this.backgroundEffect.resize();
 
     this.notificationBackground.setVisible(false);
@@ -587,6 +606,6 @@ export default class MainMenuScene extends Phaser.Scene {
   }
 
   update(time, delta) {
-    this.backgroundEffect.update(delta);
+    this.backgroundEffect?.update(delta);
   }
 }

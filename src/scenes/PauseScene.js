@@ -3,8 +3,10 @@ import Phaser from "phaser";
 import Button from "../ui/Button.js";
 
 import SettingsManager from "../systems/SettingsManager.js";
+import TransitionFactory from "../systems/TransitionFactory.js";
 
 import { THEME } from "../config/theme.js";
+import { TRANSITION_CONFIG } from "../config/transitionConfig.js";
 
 export default class PauseScene extends Phaser.Scene {
   constructor() {
@@ -22,6 +24,8 @@ export default class PauseScene extends Phaser.Scene {
 
     this.buttons = [];
 
+    this.transitions = TransitionFactory.create(this);
+
     this.overlay = this.add.graphics();
 
     this.panel = this.add.graphics();
@@ -29,11 +33,8 @@ export default class PauseScene extends Phaser.Scene {
     this.title = this.add
       .text(0, 0, "GAME PAUSED", {
         fontFamily: THEME.FONT.FAMILY,
-
         fontSize: "30px",
-
         fontStyle: "bold",
-
         color: THEME.TEXT.PRIMARY,
       })
       .setOrigin(0.5);
@@ -41,11 +42,8 @@ export default class PauseScene extends Phaser.Scene {
     this.levelText = this.add
       .text(0, 0, `LEVEL ${this.currentLevel}`, {
         fontFamily: THEME.FONT.FAMILY,
-
         fontSize: "15px",
-
         fontStyle: "bold",
-
         color: THEME.TEXT.ACCENT,
       })
       .setOrigin(0.5);
@@ -53,9 +51,7 @@ export default class PauseScene extends Phaser.Scene {
     this.footer = this.add
       .text(0, 0, "Press P or ESC to resume", {
         fontFamily: THEME.FONT.FAMILY,
-
         fontSize: "12px",
-
         color: THEME.TEXT.SECONDARY,
       })
       .setOrigin(0.5);
@@ -82,6 +78,10 @@ export default class PauseScene extends Phaser.Scene {
       this.events.off("resume", this.handleSceneResume, this);
     });
   }
+
+  // ==========================================
+  // BUTTONS
+  // ==========================================
 
   createButtons() {
     this.addMenuButton(
@@ -123,13 +123,9 @@ export default class PauseScene extends Phaser.Scene {
   addMenuButton(text, color, hoverColor, onClick) {
     const button = new Button(this, 0, 0, {
       text,
-
       color,
-
       hoverColor,
-
       fontSize: 16,
-
       onClick,
     });
 
@@ -137,6 +133,10 @@ export default class PauseScene extends Phaser.Scene {
 
     return button;
   }
+
+  // ==========================================
+  // LAYOUT
+  // ==========================================
 
   layout() {
     const width = this.scale.width;
@@ -174,14 +174,12 @@ export default class PauseScene extends Phaser.Scene {
 
     const panelY = Math.max(6, (height - panelHeight) / 2);
 
-    // Dark gameplay overlay.
     this.overlay.clear();
 
     this.overlay.fillStyle(0x020617, 0.78);
 
     this.overlay.fillRect(0, 0, width, height);
 
-    // Pause menu panel.
     this.panel.clear();
 
     this.panel.fillStyle(THEME.COLORS.PANEL, 1);
@@ -229,8 +227,14 @@ export default class PauseScene extends Phaser.Scene {
     this.footer.setPosition(centerX, panelY + panelHeight - padding - 5);
   }
 
+  // ==========================================
+  // RESUME
+  // ==========================================
+
   handleResumeKey(event) {
-    if (event?.repeat) return;
+    if (event?.repeat) {
+      return;
+    }
 
     this.resumeGame();
   }
@@ -246,7 +250,7 @@ export default class PauseScene extends Phaser.Scene {
   }
 
   lockNavigation() {
-    if (this.isLeaving) {
+    if (this.isLeaving || this.transitions?.isBusy()) {
       return false;
     }
 
@@ -260,7 +264,9 @@ export default class PauseScene extends Phaser.Scene {
   }
 
   resumeGame() {
-    if (!this.lockNavigation()) return;
+    if (!this.lockNavigation()) {
+      return;
+    }
 
     const gameScene = this.scene.get(this.gameSceneKey);
 
@@ -277,43 +283,64 @@ export default class PauseScene extends Phaser.Scene {
     this.scene.stop();
   }
 
+  // ==========================================
+  // TRANSITION HELPERS
+  // ==========================================
+
+  leavePause(destination, data = {}) {
+    if (!this.lockNavigation()) {
+      return;
+    }
+
+    const duration = TRANSITION_CONFIG.DURATIONS.DEFAULT_FADE_OUT;
+
+    const finish = () => {
+      this.scene.stop(this.gameSceneKey);
+
+      this.scene.start(destination, data);
+    };
+
+    const started = this.transitions.fadeOut(finish, duration);
+
+    if (!started) {
+      finish();
+    }
+  }
+
   restartGame() {
-    if (!this.lockNavigation()) return;
-
-    this.scene.stop(this.gameSceneKey);
-
-    this.scene.start(this.gameSceneKey, {
+    this.leavePause(this.gameSceneKey, {
       level: this.currentLevel,
     });
   }
 
+  // ==========================================
+  // SETTINGS
+  // ==========================================
+
   openSettings() {
-    if (!this.lockNavigation()) return;
+    if (!this.lockNavigation()) {
+      return;
+    }
 
     this.scene.launch("SettingsScene", {
       returnScene: "PauseScene",
-
       overlayMode: true,
     });
 
     this.scene.pause();
   }
 
+  // ==========================================
+  // OTHER NAVIGATION
+  // ==========================================
+
   openLevels() {
-    if (!this.lockNavigation()) return;
-
-    this.scene.stop(this.gameSceneKey);
-
-    this.scene.start("LevelSelectScene", {
+    this.leavePause("LevelSelectScene", {
       level: this.currentLevel,
     });
   }
 
   openMainMenu() {
-    if (!this.lockNavigation()) return;
-
-    this.scene.stop(this.gameSceneKey);
-
-    this.scene.start("MainMenuScene");
+    this.leavePause("MainMenuScene");
   }
 }

@@ -5,8 +5,10 @@ import ToggleSwitch from "../ui/ToggleSwitch.js";
 import AnimatedBackground from "../ui/AnimatedBackground.js";
 
 import SettingsManager from "../systems/SettingsManager.js";
+import TransitionFactory from "../systems/TransitionFactory.js";
 
 import { THEME } from "../config/theme.js";
+import { TRANSITION_CONFIG } from "../config/transitionConfig.js";
 
 export default class SettingsScene extends Phaser.Scene {
   constructor() {
@@ -23,17 +25,15 @@ export default class SettingsScene extends Phaser.Scene {
     this.settings = SettingsManager.load();
 
     this.rows = [];
-
     this.isLeaving = false;
 
     this.backgroundEffect = new AnimatedBackground(this);
 
+    this.transitions = TransitionFactory.create(this);
+
     this.createTitle();
-
     this.createSettingsPanel();
-
     this.createButtons();
-
     this.createNotification();
 
     this.layout();
@@ -47,19 +47,30 @@ export default class SettingsScene extends Phaser.Scene {
 
       this.input.keyboard.off("keydown-ESC", this.goBack, this);
 
+      this.notificationTimer?.remove(false);
+
       this.backgroundEffect?.destroy();
     });
+
+    if (!this.overlayMode) {
+      this.time.delayedCall(0, () => {
+        if (!this.isLeaving) {
+          this.transitions.fadeIn(TRANSITION_CONFIG.DURATIONS.DEFAULT_FADE_IN);
+        }
+      });
+    }
   }
+
+  // ==========================================
+  // TITLE
+  // ==========================================
 
   createTitle() {
     this.title = this.add
       .text(0, 0, "SETTINGS", {
         fontFamily: THEME.FONT.FAMILY,
-
         fontSize: "32px",
-
         fontStyle: "bold",
-
         color: THEME.TEXT.PRIMARY,
       })
       .setOrigin(0.5);
@@ -67,13 +78,15 @@ export default class SettingsScene extends Phaser.Scene {
     this.subtitle = this.add
       .text(0, 0, "Customize your gameplay experience", {
         fontFamily: THEME.FONT.FAMILY,
-
         fontSize: "13px",
-
         color: THEME.TEXT.SECONDARY,
       })
       .setOrigin(0.5);
   }
+
+  // ==========================================
+  // SETTINGS
+  // ==========================================
 
   createSettingsPanel() {
     this.panel = this.add.graphics();
@@ -109,11 +122,8 @@ export default class SettingsScene extends Phaser.Scene {
     const titleText = this.add
       .text(0, 0, title, {
         fontFamily: THEME.FONT.FAMILY,
-
         fontSize: "17px",
-
         fontStyle: "bold",
-
         color: THEME.TEXT.PRIMARY,
       })
       .setOrigin(0, 0.5);
@@ -121,9 +131,7 @@ export default class SettingsScene extends Phaser.Scene {
     const descriptionText = this.add
       .text(0, 0, description, {
         fontFamily: THEME.FONT.FAMILY,
-
         fontSize: "12px",
-
         color: THEME.TEXT.SECONDARY,
       })
       .setOrigin(0, 0.5);
@@ -138,23 +146,21 @@ export default class SettingsScene extends Phaser.Scene {
 
     this.rows.push({
       key,
-
       background,
-
       titleText,
-
       descriptionText,
-
       toggle,
     });
   }
 
+  // ==========================================
+  // BUTTONS
+  // ==========================================
+
   createButtons() {
     this.backButton = new Button(this, 0, 0, {
       text: "‹ BACK",
-
       color: THEME.COLORS.PRIMARY,
-
       hoverColor: THEME.COLORS.PRIMARY_HOVER,
 
       onClick: () => {
@@ -164,11 +170,8 @@ export default class SettingsScene extends Phaser.Scene {
 
     this.resetButton = new Button(this, 0, 0, {
       text: "RESET DEFAULTS",
-
       color: THEME.COLORS.PANEL_LIGHT,
-
       hoverColor: THEME.COLORS.BORDER,
-
       fontSize: 14,
 
       onClick: () => {
@@ -177,15 +180,16 @@ export default class SettingsScene extends Phaser.Scene {
     });
   }
 
+  // ==========================================
+  // NOTIFICATION
+  // ==========================================
+
   createNotification() {
     this.notification = this.add
       .text(0, 0, "", {
         fontFamily: THEME.FONT.FAMILY,
-
         fontSize: "13px",
-
         color: THEME.TEXT.SUCCESS,
-
         align: "center",
       })
       .setOrigin(0.5)
@@ -235,6 +239,10 @@ export default class SettingsScene extends Phaser.Scene {
       this.notification.setVisible(false);
     });
   }
+
+  // ==========================================
+  // LAYOUT
+  // ==========================================
 
   layout() {
     const width = this.scale.width;
@@ -354,8 +362,14 @@ export default class SettingsScene extends Phaser.Scene {
     row.toggle.setPosition(x + width - (small ? 32 : 39), y + height / 2);
   }
 
+  // ==========================================
+  // NAVIGATION
+  // ==========================================
+
   goBack() {
-    if (this.isLeaving) return;
+    if (this.isLeaving || this.transitions?.isBusy()) {
+      return;
+    }
 
     this.isLeaving = true;
 
@@ -363,14 +377,25 @@ export default class SettingsScene extends Phaser.Scene {
       this.scene.resume(this.returnScene);
 
       this.scene.stop();
-    } else {
+
+      return;
+    }
+
+    const started = this.transitions.start(
+      this.returnScene,
+      {},
+      {
+        duration: TRANSITION_CONFIG.DURATIONS.SETTINGS,
+      },
+    );
+
+    if (!started) {
       this.scene.start(this.returnScene);
     }
   }
 
   handleResize() {
     this.backgroundEffect.resize();
-
     this.layout();
   }
 

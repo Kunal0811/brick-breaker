@@ -1,11 +1,14 @@
 import Phaser from "phaser";
 
 import ProgressManager from "../systems/ProgressManager.js";
+import TransitionFactory from "../systems/TransitionFactory.js";
+
 import AnimatedBackground from "../ui/AnimatedBackground.js";
 import Button from "../ui/Button.js";
 
 import { GAME_CONSTANTS } from "../config/gameConstants.js";
 import { THEME } from "../config/theme.js";
+import { TRANSITION_CONFIG } from "../config/transitionConfig.js";
 
 export default class LevelSelectScene extends Phaser.Scene {
   constructor() {
@@ -26,11 +29,14 @@ export default class LevelSelectScene extends Phaser.Scene {
   create() {
     this.page = 0;
     this.totalPages = 1;
+
     this.isNavigating = false;
 
     this.pageObjects = [];
 
     this.backgroundEffect = new AnimatedBackground(this);
+
+    this.transitions = TransitionFactory.create(this);
 
     this.calculateLayout();
 
@@ -43,8 +49,6 @@ export default class LevelSelectScene extends Phaser.Scene {
     this.render();
 
     this.createKeyboardControls();
-
-    this.cameras.main.fadeIn(200, 8, 11, 22);
 
     this.scale.on("resize", this.handleResize, this);
 
@@ -59,12 +63,23 @@ export default class LevelSelectScene extends Phaser.Scene {
 
       this.clearPageObjects();
 
-      this.backgroundEffect.destroy();
+      this.backgroundEffect?.destroy();
+    });
+
+    this.time.delayedCall(0, () => {
+      if (!this.isNavigating) {
+        this.transitions.fadeIn(TRANSITION_CONFIG.DURATIONS.DEFAULT_FADE_IN);
+      }
     });
   }
 
+  // ==========================================
+  // GRID CALCULATIONS
+  // ==========================================
+
   calculateLayout() {
     this.screenWidth = this.scale.width;
+
     this.screenHeight = this.scale.height;
 
     this.centerX = this.screenWidth / 2;
@@ -128,7 +143,6 @@ export default class LevelSelectScene extends Phaser.Scene {
 
   trackObject(object) {
     this.pageObjects.push(object);
-
     return object;
   }
 
@@ -136,7 +150,6 @@ export default class LevelSelectScene extends Phaser.Scene {
     for (const object of this.pageObjects) {
       if (object?.scene) {
         this.tweens.killTweensOf(object);
-
         object.destroy();
       }
     }
@@ -144,14 +157,17 @@ export default class LevelSelectScene extends Phaser.Scene {
     this.pageObjects = [];
   }
 
-  render() {
-    if (this.isNavigating) return;
+  // ==========================================
+  // RENDERING
+  // ==========================================
 
-    // Always enforce valid pagination boundaries.
+  render() {
+    if (this.isNavigating) {
+      return;
+    }
+
     this.clampPage();
 
-    // Destroy only page-specific objects.
-    // The background and Menu button remain untouched.
     this.clearPageObjects();
 
     this.progress = ProgressManager.load();
@@ -164,6 +180,10 @@ export default class LevelSelectScene extends Phaser.Scene {
 
     this.createPagination();
   }
+
+  // ==========================================
+  // HEADER
+  // ==========================================
 
   createHeader() {
     const totalLevels = GAME_CONSTANTS.LEVELS.TOTAL_LEVELS;
@@ -282,6 +302,10 @@ export default class LevelSelectScene extends Phaser.Scene {
     );
   }
 
+  // ==========================================
+  // LEVEL GRID
+  // ==========================================
+
   createLevelGrid() {
     const totalLevels = GAME_CONSTANTS.LEVELS.TOTAL_LEVELS;
 
@@ -300,7 +324,6 @@ export default class LevelSelectScene extends Phaser.Scene {
     );
 
     for (let level = firstLevel; level <= lastLevel; level++) {
-      // Additional protection against invalid levels.
       if (level < 1 || level > totalLevels) {
         continue;
       }
@@ -318,6 +341,10 @@ export default class LevelSelectScene extends Phaser.Scene {
       this.createLevelCard(level, x, y);
     }
   }
+
+  // ==========================================
+  // LEVEL CARD
+  // ==========================================
 
   createLevelCard(level, x, y) {
     const unlocked = level <= this.progress.highestUnlockedLevel;
@@ -402,7 +429,6 @@ export default class LevelSelectScene extends Phaser.Scene {
 
       const radius = this.compact ? 7 : 11;
 
-      // Card shadow.
       background.fillStyle(0x000000, 0.25);
 
       background.fillRoundedRect(
@@ -413,7 +439,6 @@ export default class LevelSelectScene extends Phaser.Scene {
         radius,
       );
 
-      // Card background.
       background.fillStyle(fillColor, 1);
 
       background.fillRoundedRect(
@@ -424,7 +449,6 @@ export default class LevelSelectScene extends Phaser.Scene {
         radius,
       );
 
-      // Card outline.
       background.lineStyle(
         isCurrentLevel ? 2 : 1,
         borderColor,
@@ -439,7 +463,6 @@ export default class LevelSelectScene extends Phaser.Scene {
         radius,
       );
 
-      // Highlight the next playable level.
       if (isCurrentLevel) {
         background.fillStyle(0x38bdf8, 1);
 
@@ -455,14 +478,18 @@ export default class LevelSelectScene extends Phaser.Scene {
 
     drawCard();
 
-    if (!unlocked) return;
+    if (!unlocked) {
+      return;
+    }
 
     card.setInteractive({
       useHandCursor: true,
     });
 
     card.on("pointerover", () => {
-      if (this.isNavigating) return;
+      if (this.isNavigating || this.transitions?.isBusy()) {
+        return;
+      }
 
       drawCard(true);
 
@@ -476,7 +503,9 @@ export default class LevelSelectScene extends Phaser.Scene {
     });
 
     card.on("pointerdown", () => {
-      if (this.isNavigating) return;
+      if (this.isNavigating) {
+        return;
+      }
 
       this.animateCard(card, 0.95);
     });
@@ -491,15 +520,16 @@ export default class LevelSelectScene extends Phaser.Scene {
 
     this.tweens.add({
       targets: card,
-
       scaleX: scale,
       scaleY: scale,
-
       duration: 100,
-
       ease: "Quad.easeOut",
     });
   }
+
+  // ==========================================
+  // PAGINATION
+  // ==========================================
 
   createPagination() {
     const y = this.screenHeight - (this.compact ? 29 : 38);
@@ -545,14 +575,10 @@ export default class LevelSelectScene extends Phaser.Scene {
       new Button(this, this.centerX - offset, y, {
         width: buttonWidth,
         height: buttonHeight,
-
         text: "‹ PREV",
-
         fontSize: 13,
-
         color: THEME.COLORS.PANEL_LIGHT,
         hoverColor: THEME.COLORS.BORDER,
-
         enabled: this.page > 0,
 
         onClick: () => {
@@ -565,14 +591,10 @@ export default class LevelSelectScene extends Phaser.Scene {
       new Button(this, this.centerX + offset, y, {
         width: buttonWidth,
         height: buttonHeight,
-
         text: "NEXT ›",
-
         fontSize: 13,
-
         color: THEME.COLORS.PANEL_LIGHT,
         hoverColor: THEME.COLORS.BORDER,
-
         enabled: this.page < this.totalPages - 1,
 
         onClick: () => {
@@ -581,14 +603,15 @@ export default class LevelSelectScene extends Phaser.Scene {
       }),
     );
 
-    // Explicitly disable input at pagination boundaries.
     this.previousButton.setEnabled(this.page > 0);
 
     this.nextButton.setEnabled(this.page < this.totalPages - 1);
   }
 
   changePage(direction) {
-    if (this.isNavigating) return;
+    if (this.isNavigating || this.transitions?.isBusy()) {
+      return;
+    }
 
     const newPage = Phaser.Math.Clamp(
       this.page + direction,
@@ -596,7 +619,6 @@ export default class LevelSelectScene extends Phaser.Scene {
       this.totalPages - 1,
     );
 
-    // Do not render if already at the boundary.
     if (newPage === this.page) {
       return;
     }
@@ -607,34 +629,25 @@ export default class LevelSelectScene extends Phaser.Scene {
   }
 
   previousPage() {
-    if (this.page <= 0) return;
-
     this.changePage(-1);
   }
 
   nextPage() {
-    if (this.page >= this.totalPages - 1) {
-      return;
-    }
-
     this.changePage(1);
   }
 
+  // ==========================================
+  // MENU BUTTON
+  // ==========================================
+
   createMainMenuButton() {
-    // This button is intentionally NOT added
-    // to pageObjects, so pagination cannot destroy it.
     this.mainMenuButton = new Button(this, 48, 24, {
       width: 72,
       height: 34,
-
       text: "‹ MENU",
-
       fontSize: 12,
-
       color: THEME.COLORS.PANEL_LIGHT,
-
       hoverColor: THEME.COLORS.BORDER,
-
       textColor: THEME.TEXT.ACCENT,
 
       onClick: () => {
@@ -661,6 +674,10 @@ export default class LevelSelectScene extends Phaser.Scene {
     this.mainMenuButton.setPosition(8 + width / 2, this.compact ? 23 : 32);
   }
 
+  // ==========================================
+  // KEYBOARD
+  // ==========================================
+
   createKeyboardControls() {
     this.input.keyboard.on("keydown-LEFT", this.previousPage, this);
 
@@ -669,8 +686,14 @@ export default class LevelSelectScene extends Phaser.Scene {
     this.input.keyboard.on("keydown-ESC", this.returnToMenu, this);
   }
 
+  // ==========================================
+  // NAVIGATION
+  // ==========================================
+
   openLevel(level) {
-    if (this.isNavigating) return;
+    if (this.isNavigating || this.transitions?.isBusy()) {
+      return;
+    }
 
     const totalLevels = GAME_CONSTANTS.LEVELS.TOTAL_LEVELS;
 
@@ -682,9 +705,7 @@ export default class LevelSelectScene extends Phaser.Scene {
       return;
     }
 
-    this.navigateTo("GameScene", {
-      level,
-    });
+    this.navigateTo("GameScene", { level });
   }
 
   returnToMenu() {
@@ -692,7 +713,9 @@ export default class LevelSelectScene extends Phaser.Scene {
   }
 
   navigateTo(sceneName, data = {}) {
-    if (this.isNavigating) return;
+    if (this.isNavigating || this.transitions?.isBusy()) {
+      return;
+    }
 
     this.isNavigating = true;
 
@@ -702,22 +725,31 @@ export default class LevelSelectScene extends Phaser.Scene {
 
     this.nextButton?.setEnabled(false);
 
-    this.cameras.main.once("camerafadeoutcomplete", () => {
-      this.scene.start(sceneName, data);
-    });
+    const duration =
+      sceneName === "GameScene"
+        ? TRANSITION_CONFIG.DURATIONS.LEVELS_TO_GAME
+        : TRANSITION_CONFIG.DURATIONS.DEFAULT_FADE_OUT;
 
-    this.cameras.main.fadeOut(180, 8, 11, 22);
+    const started = this.transitions.start(sceneName, data, { duration });
+
+    if (!started) {
+      this.scene.start(sceneName, data);
+    }
   }
 
-  handleResize() {
-    if (this.isNavigating) return;
+  // ==========================================
+  // RESIZE
+  // ==========================================
 
-    // Remember the first level on the current page.
+  handleResize() {
+    if (this.isNavigating) {
+      return;
+    }
+
     const firstVisibleLevel = this.page * this.levelsPerPage + 1;
 
     this.calculateLayout();
 
-    // Find the corresponding page in the new layout.
     this.page = Math.floor((firstVisibleLevel - 1) / this.levelsPerPage);
 
     this.clampPage();

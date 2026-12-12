@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+
 import SettingsManager from "./SettingsManager.js";
 
 export default class PauseController {
@@ -9,7 +10,7 @@ export default class PauseController {
 
     this.settings = SettingsManager.load();
 
-    this.scene.visualEffects.setEnabled(this.settings.visualEffectsEnabled);
+    this.scene.visualEffects?.setEnabled(this.settings.visualEffectsEnabled);
 
     this.pauseKey = scene.input.keyboard.addKey(
       Phaser.Input.Keyboard.KeyCodes.P,
@@ -35,13 +36,31 @@ export default class PauseController {
   canPause() {
     const scene = this.scene;
 
-    return (
-      !scene.isLeaving &&
-      !scene.isPaused &&
-      !scene.gameState.isGameOver() &&
-      !scene.gameState.isLevelComplete() &&
-      scene.sys.isActive()
-    );
+    if (!scene?.sys?.isActive()) {
+      return false;
+    }
+
+    if (scene.isLeaving || scene.isPaused) {
+      return false;
+    }
+
+    if (scene.levelIntroActive) {
+      return false;
+    }
+
+    if (scene.levelIntro?.isShowing()) {
+      return false;
+    }
+
+    if (scene.transitions?.isBusy()) {
+      return false;
+    }
+
+    if (scene.gameState.isGameOver() || scene.gameState.isLevelComplete()) {
+      return false;
+    }
+
+    return true;
   }
 
   pause() {
@@ -57,11 +76,10 @@ export default class PauseController {
 
     scene.physics.pause();
 
-    scene.input.keyboard.resetKeys();
+    scene.input.keyboard?.resetKeys();
 
     scene.scene.launch("PauseScene", {
       level: scene.levelManager.getCurrentLevel(),
-
       gameSceneKey: scene.sys.settings.key,
     });
 
@@ -73,21 +91,31 @@ export default class PauseController {
   handleResume() {
     const scene = this.scene;
 
+    if (!scene?.sys) {
+      return;
+    }
+
     scene.isPaused = false;
 
     this.settings = SettingsManager.load();
 
     scene.visualEffects?.setEnabled(this.settings.visualEffectsEnabled);
 
-    scene.input.keyboard.resetKeys();
+    scene.input.keyboard?.resetKeys();
 
-    scene.physics.resume();
+    if (scene.levelIntroActive) {
+      scene.physics.pause();
+    } else {
+      scene.physics.resume();
+    }
 
     scene.visualEffects?.update(0);
   }
 
   handleVisibilityChange() {
-    if (!document.hidden) return;
+    if (!document.hidden) {
+      return;
+    }
 
     this.settings = SettingsManager.load();
 
@@ -124,6 +152,6 @@ export default class PauseController {
 
     window.removeEventListener("blur", this.handleWindowBlur);
 
-    this.scene.events.off("resume", this.handleResume);
+    this.scene?.events.off("resume", this.handleResume);
   }
 }

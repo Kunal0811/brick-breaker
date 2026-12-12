@@ -8,17 +8,21 @@ import LevelManager from "../systems/LevelManager.js";
 import ProgressManager from "../systems/ProgressManager.js";
 import PowerUpManager from "../systems/PowerUpManager.js";
 import BallManager from "../systems/BallManager.js";
+
 import VisualEffectsManager from "../systems/VisualEffectsManager.js";
 import PauseController from "../systems/PauseController.js";
 import SettingsManager from "../systems/SettingsManager.js";
+import TransitionFactory from "../systems/TransitionFactory.js";
 
 import PowerUpIndicator from "../ui/PowerUpIndicator.js";
 import GameplayHUD from "../ui/GameplayHUD.js";
 import ResultPanel from "../ui/ResultPanel.js";
+import LevelIntroPanel from "../ui/LevelIntroPanel.js";
 
 import ConfettiEffect from "../effects/ConfettiEffect.js";
 
 import { GAME_CONSTANTS } from "../config/gameConstants.js";
+import { TRANSITION_CONFIG } from "../config/transitionConfig.js";
 
 const STATES = GAME_CONSTANTS.GAME_STATE;
 
@@ -27,9 +31,9 @@ export default class GameScene extends Phaser.Scene {
     super("GameScene");
   }
 
-  // ==================================================
+  // ==========================================
   // INITIALIZATION
-  // ==================================================
+  // ==========================================
 
   init(data) {
     const requestedLevel = data?.level ?? 1;
@@ -44,18 +48,23 @@ export default class GameScene extends Phaser.Scene {
     this.isPaused = false;
     this.completedRun = false;
 
+    this.levelIntroActive = false;
+
     this.visualEffects = null;
     this.confettiEffect = null;
     this.resultPanel = null;
+    this.levelIntro = null;
 
     this.gameState = new GameStateManager();
 
     this.levelManager = new LevelManager(this.startingLevel);
+
     this.levelData = this.levelManager.getLevelData();
 
     this.gameState.lives = this.levelData.lives;
 
     this.createPlayArea();
+
     this.createPaddle();
 
     this.ballManager = new BallManager(this, this.levelData.ballSpeed);
@@ -67,30 +76,48 @@ export default class GameScene extends Phaser.Scene {
     this.visualEffects = new VisualEffectsManager(this);
 
     this.createControls();
+
     this.createCollisions();
+
     this.createUI();
 
     this.pauseController = new PauseController(this);
+
+    this.transitions = TransitionFactory.create(this);
 
     this.visualEffects.update(0);
 
     this.scale.on("resize", this.handleResize, this);
 
     this.events.once("shutdown", this.handleShutdown, this);
+
+    // Prevent the ball and power-ups from
+    // moving behind the introduction panel.
+    this.physics.pause();
+
+    this.showLevelIntroduction();
+
+    this.time.delayedCall(0, () => {
+      if (!this.isLeaving) {
+        this.transitions.fadeIn(TRANSITION_CONFIG.DURATIONS.DEFAULT_FADE_IN);
+      }
+    });
   }
 
-  // ==================================================
+  // ==========================================
   // PLAY AREA
-  // ==================================================
+  // ==========================================
 
   createPlayArea() {
     const width = this.scale.width;
     const height = this.scale.height;
 
     this.playWidth = Math.min(width, height * 1.5);
+
     this.playHeight = height;
 
     this.left = (width - this.playWidth) / 2;
+
     this.right = this.left + this.playWidth;
 
     this.playTop = GAME_CONSTANTS.LAYOUT.HUD_HEIGHT;
@@ -113,6 +140,7 @@ export default class GameScene extends Phaser.Scene {
     this.border.clear();
 
     this.border.fillStyle(0x080b16, 1);
+
     this.border.fillRect(0, 0, width, height);
 
     this.border.fillGradientStyle(0x101827, 0x101827, 0x080f1c, 0x080f1c, 1);
@@ -150,9 +178,9 @@ export default class GameScene extends Phaser.Scene {
     );
   }
 
-  // ==================================================
+  // ==========================================
   // PADDLE
-  // ==================================================
+  // ==========================================
 
   getPaddleWidth() {
     return Phaser.Math.Clamp(
@@ -174,9 +202,9 @@ export default class GameScene extends Phaser.Scene {
     this.paddle.speed = GAME_CONSTANTS.PADDLE.SPEED;
   }
 
-  // ==================================================
+  // ==========================================
   // INPUT
-  // ==================================================
+  // ==========================================
 
   createControls() {
     const keyboard = this.input.keyboard;
@@ -205,48 +233,128 @@ export default class GameScene extends Phaser.Scene {
     return (
       !this.isLeaving &&
       !this.isPaused &&
+      !this.levelIntroActive &&
+      !this.transitions?.isBusy() &&
       (this.gameState.isReady() || this.gameState.isPlaying())
     );
   }
 
   handlePointerMove(pointer) {
-    if (!this.canMovePaddle()) return;
+    if (!this.canMovePaddle()) {
+      return;
+    }
 
-    if (pointer.y < this.playTop) return;
+    if (pointer.y < this.playTop) {
+      return;
+    }
 
     this.paddle.stop();
+
     this.paddle.moveTo(pointer.x);
+
     this.paddle.constrain(this.left, this.right);
 
     this.ballManager.followPaddle();
   }
 
   handlePointerDown(pointer) {
-    if (this.isLeaving || this.isPaused) return;
+    if (
+      this.isLeaving ||
+      this.isPaused ||
+      this.levelIntroActive ||
+      this.transitions?.isBusy()
+    ) {
+      return;
+    }
 
-    // ResultPanel buttons handle their own clicks.
-    // Clicking empty space must never restart the game.
-    if (this.gameState.isFinished()) return;
+    if (this.gameState.isFinished()) {
+      return;
+    }
 
-    // Prevent HUD interactions from launching balls.
-    if (pointer.y < this.playTop) return;
+    if (pointer.y < this.playTop) {
+      return;
+    }
 
     if (this.canMovePaddle()) {
       this.handlePointerMove(pointer);
+
       this.ballManager.followPaddle();
     }
 
     this.handleAction();
   }
 
-  // ==================================================
+  // ==========================================
+  // LEVEL INTRODUCTION
+  // ==========================================
+
+  showLevelIntroduction() {
+    if (this.isLeaving) {
+      return;
+    }
+
+    this.levelIntroActive = true;
+
+    this.physics.pause();
+
+    this.paddle.stop();
+
+    this.hud.backButton.setEnabled(false);
+    this.hud.pauseButton.setEnabled(false);
+
+    this.instructionText.setVisible(false);
+
+    const shown = this.levelIntro.show(this.levelData, () => {
+      this.finishLevelIntroduction();
+    });
+
+    if (!shown) {
+      this.finishLevelIntroduction();
+    }
+  }
+
+  finishLevelIntroduction() {
+    if (this.isLeaving || !this.levelIntroActive) {
+      return;
+    }
+
+    this.levelIntroActive = false;
+
+    this.physics.resume();
+
+    this.gameState.setState(STATES.READY);
+
+    this.paddle.stop();
+
+    this.ballManager.followPaddle();
+
+    this.instructionText
+      .setText("Press SPACE or Tap to Launch")
+      .setColor("#94a3b8")
+      .setVisible(true);
+
+    this.hud.backButton.setEnabled(true);
+    this.hud.pauseButton.setEnabled(true);
+
+    this.updateHUD();
+
+    this.input.keyboard?.resetKeys();
+  }
+
+  // ==========================================
   // GAME ACTIONS
-  // ==================================================
+  // ==========================================
 
   handleAction() {
-    if (this.isLeaving || this.isPaused) return;
+    if (this.isLeaving || this.isPaused || this.transitions?.isBusy()) {
+      return;
+    }
 
-    // SPACE activates the result screen's primary action.
+    if (this.levelIntroActive) {
+      this.levelIntro?.close();
+      return;
+    }
+
     if (this.gameState.isFinished()) {
       this.resultPanel?.executePrimaryAction();
       return;
@@ -257,6 +365,7 @@ export default class GameScene extends Phaser.Scene {
 
       if (launched) {
         this.gameState.setState(STATES.PLAYING);
+
         this.instructionText.setVisible(false);
       }
 
@@ -265,22 +374,43 @@ export default class GameScene extends Phaser.Scene {
 
     if (this.gameState.isPlaying()) {
       this.ballManager.launchAttachedBalls();
+
       this.instructionText.setVisible(false);
     }
   }
 
+  // ==========================================
+  // NAVIGATION
+  // ==========================================
+
   restartCurrentLevel() {
-    if (this.isLeaving) return;
+    if (this.isLeaving || this.transitions?.isBusy()) {
+      return;
+    }
 
     this.isLeaving = true;
 
-    this.scene.restart({
+    this.paddle.stop();
+
+    this.physics.pause();
+
+    const data = {
       level: this.levelManager.getCurrentLevel(),
+    };
+
+    const started = this.transitions.restart(data, {
+      duration: TRANSITION_CONFIG.DURATIONS.LEVEL_RESTART,
     });
+
+    if (!started) {
+      this.scene.restart(data);
+    }
   }
 
   goToNextLevel() {
-    if (this.isLeaving) return;
+    if (this.isLeaving || this.transitions?.isBusy()) {
+      return;
+    }
 
     const nextLevel = this.levelManager.getCurrentLevel() + 1;
 
@@ -290,9 +420,21 @@ export default class GameScene extends Phaser.Scene {
     ) {
       this.isLeaving = true;
 
-      this.scene.restart({
+      this.paddle.stop();
+
+      this.physics.pause();
+
+      const data = {
         level: nextLevel,
+      };
+
+      const started = this.transitions.restart(data, {
+        duration: TRANSITION_CONFIG.DURATIONS.NEXT_LEVEL,
       });
+
+      if (!started) {
+        this.scene.restart(data);
+      }
 
       return;
     }
@@ -301,30 +443,56 @@ export default class GameScene extends Phaser.Scene {
   }
 
   returnToLevels() {
-    if (this.isLeaving) return;
+    if (this.isLeaving || this.transitions?.isBusy()) {
+      return;
+    }
 
     this.isLeaving = true;
 
     this.paddle.stop();
 
-    this.scene.start("LevelSelectScene", {
+    this.physics.pause();
+
+    const data = {
       level: this.levelManager.getCurrentLevel(),
+    };
+
+    const started = this.transitions.start("LevelSelectScene", data, {
+      duration: TRANSITION_CONFIG.DURATIONS.GAME_TO_LEVELS,
     });
+
+    if (!started) {
+      this.scene.start("LevelSelectScene", data);
+    }
   }
 
   returnToMainMenu() {
-    if (this.isLeaving) return;
+    if (this.isLeaving || this.transitions?.isBusy()) {
+      return;
+    }
 
     this.isLeaving = true;
 
     this.paddle.stop();
 
-    this.scene.start("MainMenuScene");
+    this.physics.pause();
+
+    const started = this.transitions.start(
+      "MainMenuScene",
+      {},
+      {
+        duration: TRANSITION_CONFIG.DURATIONS.GAME_TO_MENU,
+      },
+    );
+
+    if (!started) {
+      this.scene.start("MainMenuScene");
+    }
   }
 
-  // ==================================================
-  // COLLISION OBJECT RESOLUTION
-  // ==================================================
+  // ==========================================
+  // COLLISION OBJECTS
+  // ==========================================
 
   resolveCollisionObjects(first, second) {
     if (this.ballManager.isBall(first)) {
@@ -347,12 +515,11 @@ export default class GameScene extends Phaser.Scene {
     };
   }
 
-  // ==================================================
+  // ==========================================
   // COLLISIONS
-  // ==================================================
+  // ==========================================
 
   createCollisions() {
-    // Paddle collision.
     this.physics.add.collider(
       this.paddle,
       this.ballManager.group,
@@ -374,6 +541,7 @@ export default class GameScene extends Phaser.Scene {
           ball.active &&
           ball.body?.enable &&
           this.gameState.isPlaying() &&
+          !this.levelIntroActive &&
           ball.isLaunched &&
           ball.body.velocity.y > 0,
         );
@@ -382,7 +550,6 @@ export default class GameScene extends Phaser.Scene {
       this,
     );
 
-    // Normal brick collision.
     this.physics.add.collider(
       this.ballManager.group,
       this.brickManager.group,
@@ -407,6 +574,7 @@ export default class GameScene extends Phaser.Scene {
           other.body?.enable &&
           !other.isDestroyed &&
           this.gameState.isPlaying() &&
+          !this.levelIntroActive &&
           ball.isLaunched &&
           (!ball.isFireball || !other.isBreakable()),
         );
@@ -415,7 +583,6 @@ export default class GameScene extends Phaser.Scene {
       this,
     );
 
-    // Fireballs penetrate breakable bricks.
     this.physics.add.overlap(
       this.ballManager.group,
       this.brickManager.group,
@@ -440,6 +607,7 @@ export default class GameScene extends Phaser.Scene {
           other.body?.enable &&
           !other.isDestroyed &&
           this.gameState.isPlaying() &&
+          !this.levelIntroActive &&
           ball.isLaunched &&
           ball.isFireball &&
           other.isBreakable(),
@@ -450,9 +618,9 @@ export default class GameScene extends Phaser.Scene {
     );
   }
 
-  // ==================================================
+  // ==========================================
   // PADDLE COLLISION
-  // ==================================================
+  // ==========================================
 
   handlePaddleCollision(ball, paddle) {
     if (
@@ -486,9 +654,9 @@ export default class GameScene extends Phaser.Scene {
     ball.normalizeVelocity();
   }
 
-  // ==================================================
-  // BRICK COLLISIONS
-  // ==================================================
+  // ==========================================
+  // BRICK COLLISION
+  // ==========================================
 
   handleBrickCollision(ball, brick) {
     if (!this.gameState.isPlaying() || !brick.active || brick.isDestroyed) {
@@ -515,9 +683,9 @@ export default class GameScene extends Phaser.Scene {
     this.processBrickDestruction(result);
   }
 
-  // ==================================================
+  // ==========================================
   // BRICK DESTRUCTION
-  // ==================================================
+  // ==========================================
 
   processBrickDestruction(result) {
     if (!this.gameState.isPlaying() || !result) {
@@ -555,9 +723,9 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  // ==================================================
+  // ==========================================
   // UI
-  // ==================================================
+  // ==========================================
 
   createUI() {
     const centerX = this.scale.width / 2;
@@ -570,6 +738,7 @@ export default class GameScene extends Phaser.Scene {
         fontSize: "16px",
         color: "#94a3b8",
         align: "center",
+
         wordWrap: {
           width: Math.max(100, this.playWidth - 30),
         },
@@ -579,29 +748,38 @@ export default class GameScene extends Phaser.Scene {
 
     this.powerUpIndicator = new PowerUpIndicator(this);
 
-    // The new result overlay replaces the old
-    // resultBackground and resultText objects.
     this.resultPanel = new ResultPanel(this);
 
     this.resultPanel.hide();
 
     this.confettiEffect = new ConfettiEffect(this);
 
+    this.levelIntro = new LevelIntroPanel(this);
+
     this.updateHUD();
   }
 
   updateHUD() {
-    if (!this.hud?.scene) return;
+    if (!this.hud?.scene) {
+      return;
+    }
 
     this.hud.refresh();
+
+    if (this.levelIntroActive) {
+      this.hud.backButton.setEnabled(false);
+      this.hud.pauseButton.setEnabled(false);
+    }
   }
 
-  // ==================================================
+  // ==========================================
   // LIFE MANAGEMENT
-  // ==================================================
+  // ==========================================
 
   loseLife() {
-    if (!this.gameState.isPlaying()) return;
+    if (!this.gameState.isPlaying()) {
+      return;
+    }
 
     this.gameState.loseLife();
 
@@ -629,6 +807,7 @@ export default class GameScene extends Phaser.Scene {
     );
 
     this.instructionText.setColor("#fb7185");
+
     this.instructionText.setVisible(true);
 
     this.time.delayedCall(900, () => {
@@ -650,12 +829,13 @@ export default class GameScene extends Phaser.Scene {
     this.instructionText.setText("Press SPACE or Tap to Launch");
 
     this.instructionText.setColor("#94a3b8");
-    this.instructionText.setVisible(true);
+
+    this.instructionText.setVisible(!this.levelIntroActive);
   }
 
-  // ==================================================
-  // RESULT SCREEN
-  // ==================================================
+  // ==========================================
+  // RESULT PANEL
+  // ==========================================
 
   showResult({
     won,
@@ -664,7 +844,6 @@ export default class GameScene extends Phaser.Scene {
     bestScore = 0,
     newRecord = false,
   }) {
-    // Stop balls immediately.
     for (const ball of this.ballManager.getBalls()) {
       ball.stop();
 
@@ -677,8 +856,6 @@ export default class GameScene extends Phaser.Scene {
 
     this.visualEffects?.clearTrails();
 
-    // Defer destruction until the current
-    // physics collision processing finishes.
     this.time.delayedCall(0, () => {
       if (!this.isLeaving) {
         this.ballManager.clearBalls();
@@ -686,15 +863,15 @@ export default class GameScene extends Phaser.Scene {
     });
 
     this.paddle.stop();
+
     this.powerUpManager.clearAll();
 
     this.instructionText.setVisible(false);
 
-    // Refresh HUD first, then disable navigation
-    // so the result panel owns all user input.
     this.updateHUD();
 
     this.hud.backButton.setEnabled(false);
+
     this.hud.pauseButton.setEnabled(false);
 
     const level = this.levelManager.getCurrentLevel();
@@ -705,7 +882,7 @@ export default class GameScene extends Phaser.Scene {
 
     const title = won
       ? this.levelManager.isFinalLevel()
-        ? "ALL 200 LEVELS COMPLETE!"
+        ? `ALL ${GAME_CONSTANTS.LEVELS.TOTAL_LEVELS} LEVELS COMPLETE!`
         : "LEVEL COMPLETE!"
       : "GAME OVER";
 
@@ -757,16 +934,14 @@ export default class GameScene extends Phaser.Scene {
       },
     });
 
-    // Celebrate only when visual effects
-    // are enabled in Settings.
     if (won && animate) {
       this.confettiEffect.celebrate();
     }
   }
 
-  // ==================================================
+  // ==========================================
   // GAME OVER
-  // ==================================================
+  // ==========================================
 
   gameOver() {
     this.gameState.setState(STATES.GAME_OVER);
@@ -775,21 +950,17 @@ export default class GameScene extends Phaser.Scene {
 
     const previous = ProgressManager.getLevelProgress(level);
 
-    // Failed attempts do not overwrite
-    // the saved score for a completed level.
     this.showResult({
       won: false,
       bestScore: previous.bestScore ?? 0,
     });
   }
 
-  // ==================================================
+  // ==========================================
   // LEVEL COMPLETE
-  // ==================================================
+  // ==========================================
 
   completeLevel() {
-    // Prevent repeated completion and duplicate saves
-    // during the same physics update.
     if (this.completedRun || this.gameState.isLevelComplete()) {
       return;
     }
@@ -808,8 +979,6 @@ export default class GameScene extends Phaser.Scene {
 
     const stars = Phaser.Math.Clamp(this.gameState.lives, 1, 3);
 
-    // Save before rendering the result,
-    // so the next level is unlocked.
     const result = ProgressManager.completeLevel(
       level,
       score,
@@ -828,9 +997,9 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
-  // ==================================================
-  // RESPONSIVE RESIZING
-  // ==================================================
+  // ==========================================
+  // RESIZING
+  // ==========================================
 
   handleResize() {
     if (this.isLeaving || !this.paddle?.body || !this.hud?.scene) {
@@ -853,9 +1022,6 @@ export default class GameScene extends Phaser.Scene {
 
     this.brickManager.resize();
 
-    // Keep the existing game behavior:
-    // changing screen dimensions resets the
-    // active ball to a ready-to-launch state.
     if (this.gameState.isPlaying() || this.gameState.isReady()) {
       this.resetRound();
     }
@@ -868,8 +1034,9 @@ export default class GameScene extends Phaser.Scene {
 
     this.instructionText.setWordWrapWidth(Math.max(100, this.playWidth - 30));
 
-    // Resize the new result overlay.
     this.resultPanel?.layout();
+
+    this.levelIntro?.layout();
 
     this.powerUpManager.clearDrops();
 
@@ -887,17 +1054,16 @@ export default class GameScene extends Phaser.Scene {
 
     this.updateHUD();
 
-    // HUD.refresh() can modify button states.
-    // Keep navigation disabled after game over.
-    if (this.gameState.isFinished()) {
+    if (this.gameState.isFinished() || this.levelIntroActive) {
       this.hud.backButton.setEnabled(false);
+
       this.hud.pauseButton.setEnabled(false);
     }
   }
 
-  // ==================================================
+  // ==========================================
   // CLEANUP
-  // ==================================================
+  // ==========================================
 
   handleShutdown() {
     this.isLeaving = true;
@@ -910,21 +1076,37 @@ export default class GameScene extends Phaser.Scene {
 
     if (this.confettiEffect) {
       this.confettiEffect.destroy();
+
       this.confettiEffect = null;
     }
 
     if (this.visualEffects) {
       this.visualEffects.destroy();
+
       this.visualEffects = null;
     }
   }
 
-  // ==================================================
-  // MAIN GAME LOOP
-  // ==================================================
+  // ==========================================
+  // GAME LOOP
+  // ==========================================
 
   update(time, delta) {
-    if (this.isLeaving || this.isPaused) {
+    if (this.isLeaving || this.isPaused || this.transitions?.isBusy()) {
+      return;
+    }
+
+    // Intro owns keyboard controls until
+    // the player starts the level.
+    if (this.levelIntroActive) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.space)) {
+        this.levelIntro?.close();
+      }
+
+      if (Phaser.Input.Keyboard.JustDown(this.keys.escape)) {
+        this.returnToLevels();
+      }
+
       return;
     }
 
@@ -932,8 +1114,6 @@ export default class GameScene extends Phaser.Scene {
       return;
     }
 
-    // ESC opens pause during gameplay.
-    // On the result screen it returns to levels.
     if (Phaser.Input.Keyboard.JustDown(this.keys.escape)) {
       if (this.gameState.isFinished()) {
         this.resultPanel?.executeAction(this.resultPanel.result?.onLevels);
@@ -944,8 +1124,6 @@ export default class GameScene extends Phaser.Scene {
       return;
     }
 
-    // SPACE launches, releases, or confirms
-    // the primary result screen action.
     if (Phaser.Input.Keyboard.JustDown(this.keys.space)) {
       const wasFinished = this.gameState.isFinished();
 
@@ -956,8 +1134,6 @@ export default class GameScene extends Phaser.Scene {
       }
     }
 
-    // Keep celebration particles animating
-    // even after gameplay has stopped.
     this.confettiEffect?.update(delta);
 
     if (!this.canMovePaddle()) {
@@ -965,7 +1141,6 @@ export default class GameScene extends Phaser.Scene {
       return;
     }
 
-    // Keyboard paddle movement.
     if (this.cursors.left.isDown || this.keys.left.isDown) {
       this.paddle.moveLeft();
     } else if (this.cursors.right.isDown || this.keys.right.isDown) {
