@@ -1,5 +1,8 @@
 import Phaser from "phaser";
 
+import BootScene from "../scenes/BootScene.js";
+import LoadingScene from "../scenes/LoadingScene.js";
+
 import MainMenuScene from "../scenes/MainMenuScene.js";
 import LevelSelectScene from "../scenes/LevelSelectScene.js";
 import GameScene from "../scenes/GameScene.js";
@@ -15,6 +18,8 @@ const gameConfig = {
 
   scale: {
     mode: Phaser.Scale.RESIZE,
+
+    autoCenter: Phaser.Scale.CENTER_BOTH,
 
     width: window.innerWidth,
 
@@ -43,6 +48,8 @@ const gameConfig = {
   },
 
   scene: [
+    BootScene,
+    LoadingScene,
     MainMenuScene,
     LevelSelectScene,
     GameScene,
