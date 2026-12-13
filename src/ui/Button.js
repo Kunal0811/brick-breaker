@@ -1,5 +1,8 @@
 import Phaser from "phaser";
+
 import { THEME } from "../config/theme.js";
+
+import UISoundEffects from "../audio/UISoundEffects.js";
 
 export default class Button extends Phaser.GameObjects.Container {
   constructor(scene, x, y, options = {}) {
@@ -7,18 +10,34 @@ export default class Button extends Phaser.GameObjects.Container {
 
     this.options = {
       width: 300,
+
       height: THEME.BUTTON.HEIGHT,
+
       text: "Button",
+
       color: THEME.COLORS.PRIMARY,
+
       hoverColor: THEME.COLORS.PRIMARY_HOVER,
+
       textColor: THEME.TEXT.PRIMARY,
+
       fontSize: THEME.BUTTON.FONT_SIZE,
+
       enabled: true,
+
+      soundEnabled: true,
+
+      soundType: "click",
+
+      hoverSound: false,
+
       onClick: () => {},
+
       ...options,
     };
 
     this.enabled = this.options.enabled;
+
     this.isHovered = false;
 
     this.background = scene.add.graphics();
@@ -26,9 +45,13 @@ export default class Button extends Phaser.GameObjects.Container {
     this.label = scene.add
       .text(0, 0, this.options.text, {
         fontFamily: THEME.FONT.FAMILY,
+
         fontSize: `${this.options.fontSize}px`,
+
         fontStyle: "bold",
+
         color: this.options.textColor,
+
         align: "center",
       })
       .setOrigin(0.5);
@@ -48,8 +71,13 @@ export default class Button extends Phaser.GameObjects.Container {
     this.createEvents();
   }
 
+  // ==========================================
+  // DRAW BUTTON
+  // ==========================================
+
   drawBackground() {
     const width = this.options.width;
+
     const height = this.options.height;
 
     let color = this.options.color;
@@ -98,15 +126,25 @@ export default class Button extends Phaser.GameObjects.Container {
     this.label.setAlpha(this.enabled ? 1 : 0.5);
   }
 
+  // ==========================================
+  // INPUT EVENTS
+  // ==========================================
+
   createEvents() {
     this.on("pointerover", () => {
-      if (!this.enabled) return;
+      if (!this.enabled) {
+        return;
+      }
 
       this.isHovered = true;
 
       this.drawBackground();
 
       this.animateScale(1.035);
+
+      if (this.options.soundEnabled && this.options.hoverSound) {
+        UISoundEffects.hover();
+      }
     });
 
     this.on("pointerout", () => {
@@ -118,27 +156,72 @@ export default class Button extends Phaser.GameObjects.Container {
     });
 
     this.on("pointerdown", () => {
-      if (!this.enabled) return;
+      if (!this.enabled) {
+        return;
+      }
 
       this.animateScale(0.96);
     });
 
     this.on("pointerup", () => {
-      if (!this.enabled) return;
+      if (!this.enabled) {
+        return;
+      }
 
       this.animateScale(this.isHovered ? 1.035 : 1);
+
+      this.playClickSound();
 
       this.options.onClick();
     });
   }
 
+  // ==========================================
+  // AUDIO
+  // ==========================================
+
+  playClickSound() {
+    if (!this.enabled || !this.options.soundEnabled) {
+      return;
+    }
+
+    UISoundEffects.play(this.options.soundType);
+  }
+
+  setSoundEnabled(enabled) {
+    this.options.soundEnabled = Boolean(enabled);
+
+    return this;
+  }
+
+  setSoundType(type) {
+    this.options.soundType = type ?? "click";
+
+    return this;
+  }
+
+  setHoverSound(enabled) {
+    this.options.hoverSound = Boolean(enabled);
+
+    return this;
+  }
+
+  // ==========================================
+  // ANIMATION
+  // ==========================================
+
   animateScale(scale) {
+    if (!this.scene?.tweens) {
+      return;
+    }
+
     this.scene.tweens.killTweensOf(this);
 
     this.scene.tweens.add({
       targets: this,
 
       scaleX: scale,
+
       scaleY: scale,
 
       duration: THEME.BUTTON.ANIMATION_DURATION,
@@ -147,6 +230,10 @@ export default class Button extends Phaser.GameObjects.Container {
     });
   }
 
+  // ==========================================
+  // TEXT
+  // ==========================================
+
   setText(text) {
     this.options.text = text;
 
@@ -154,6 +241,10 @@ export default class Button extends Phaser.GameObjects.Container {
 
     return this;
   }
+
+  // ==========================================
+  // ENABLE / DISABLE
+  // ==========================================
 
   setEnabled(enabled) {
     this.enabled = enabled;
@@ -169,8 +260,13 @@ export default class Button extends Phaser.GameObjects.Container {
     return this;
   }
 
+  // ==========================================
+  // RESIZE
+  // ==========================================
+
   resize(width, height) {
     this.options.width = width;
+
     this.options.height = height;
 
     this.setSize(width, height);

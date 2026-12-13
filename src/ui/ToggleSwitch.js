@@ -1,11 +1,14 @@
 import Phaser from "phaser";
 
+import UISoundEffects from "../audio/UISoundEffects.js";
+
 export default class ToggleSwitch extends Phaser.GameObjects.Container {
   constructor(scene, x, y, options = {}) {
     super(scene, x, y);
 
     this.options = {
       width: 54,
+
       height: 28,
 
       enabled: true,
@@ -13,6 +16,8 @@ export default class ToggleSwitch extends Phaser.GameObjects.Container {
       activeColor: 0x22c55e,
 
       inactiveColor: 0x475569,
+
+      soundEnabled: true,
 
       onChange: () => {},
 
@@ -35,6 +40,16 @@ export default class ToggleSwitch extends Phaser.GameObjects.Container {
       useHandCursor: true,
     });
 
+    this.createEvents();
+
+    this.draw();
+  }
+
+  // ==========================================
+  // INPUT EVENTS
+  // ==========================================
+
+  createEvents() {
     this.on("pointerdown", (pointer, localX, localY, event) => {
       event?.stopPropagation();
     });
@@ -44,9 +59,11 @@ export default class ToggleSwitch extends Phaser.GameObjects.Container {
 
       this.toggle();
     });
-
-    this.draw();
   }
+
+  // ==========================================
+  // DRAW SWITCH
+  // ==========================================
 
   draw() {
     const width = this.options.width;
@@ -102,6 +119,10 @@ export default class ToggleSwitch extends Phaser.GameObjects.Container {
     this.graphics.fillCircle(knobX, 0, knobRadius);
   }
 
+  // ==========================================
+  // UPDATE CHECKED STATE
+  // ==========================================
+
   setChecked(checked, animate = true, notify = false) {
     this.checked = Boolean(checked);
 
@@ -136,13 +157,48 @@ export default class ToggleSwitch extends Phaser.GameObjects.Container {
     return this;
   }
 
+  // ==========================================
+  // TOGGLE
+  // ==========================================
+
   toggle() {
-    this.setChecked(!this.checked, true, true);
+    const nextChecked = !this.checked;
+
+    // Apply the setting before playing audio.
+    this.setChecked(nextChecked, true, true);
+
+    if (this.options.soundEnabled) {
+      if (nextChecked) {
+        UISoundEffects.toggleOn();
+      } else {
+        UISoundEffects.toggleOff();
+      }
+    }
+
+    return this;
   }
+
+  // ==========================================
+  // AUDIO
+  // ==========================================
+
+  setSoundEnabled(enabled) {
+    this.options.soundEnabled = Boolean(enabled);
+
+    return this;
+  }
+
+  // ==========================================
+  // GET STATE
+  // ==========================================
 
   isChecked() {
     return this.checked;
   }
+
+  // ==========================================
+  // RESIZE
+  // ==========================================
 
   resize(width, height) {
     this.options.width = width;

@@ -1,5 +1,8 @@
 import Phaser from "phaser";
 
+import AudioManager from "../systems/AudioManager.js";
+import SoundEffects from "../audio/SoundEffects.js";
+
 import Paddle from "../objects/Paddle.js";
 
 import BrickManager from "../systems/BrickManager.js";
@@ -47,6 +50,8 @@ export default class GameScene extends Phaser.Scene {
     this.isLeaving = false;
     this.isPaused = false;
     this.completedRun = false;
+
+    AudioManager.getInstance().refreshSettings();
 
     this.levelIntroActive = false;
 
@@ -319,6 +324,8 @@ export default class GameScene extends Phaser.Scene {
     }
 
     this.levelIntroActive = false;
+
+    SoundEffects.levelStart();
 
     this.physics.resume();
 
@@ -637,6 +644,8 @@ export default class GameScene extends Phaser.Scene {
       return;
     }
 
+    SoundEffects.paddleHit();
+
     const hitPosition = Phaser.Math.Clamp(
       (ball.x - paddle.x) / (paddle.width / 2),
       -1,
@@ -802,6 +811,8 @@ export default class GameScene extends Phaser.Scene {
       return;
     }
 
+    SoundEffects.lifeLost();
+
     this.instructionText.setText(
       `LIFE LOST!\n${this.gameState.lives} lives remaining`,
     );
@@ -937,6 +948,14 @@ export default class GameScene extends Phaser.Scene {
     if (won && animate) {
       this.confettiEffect.celebrate();
     }
+
+    if (won && newRecord && saved) {
+      this.time.delayedCall(1700, () => {
+        if (!this.isLeaving && this.gameState.isLevelComplete()) {
+          SoundEffects.newHighScore();
+        }
+      });
+    }
   }
 
   // ==========================================
@@ -945,6 +964,10 @@ export default class GameScene extends Phaser.Scene {
 
   gameOver() {
     this.gameState.setState(STATES.GAME_OVER);
+
+    AudioManager.getInstance().stopChannel("sound");
+
+    SoundEffects.gameOver();
 
     const level = this.levelManager.getCurrentLevel();
 
@@ -968,6 +991,10 @@ export default class GameScene extends Phaser.Scene {
     this.completedRun = true;
 
     this.gameState.setState(STATES.LEVEL_COMPLETE);
+
+    AudioManager.getInstance().stopChannel("sound");
+
+    SoundEffects.levelComplete();
 
     const level = this.levelManager.getCurrentLevel();
 
@@ -1067,6 +1094,8 @@ export default class GameScene extends Phaser.Scene {
 
   handleShutdown() {
     this.isLeaving = true;
+
+    AudioManager.getInstance().stopChannel("sound");
 
     this.scale.off("resize", this.handleResize, this);
 

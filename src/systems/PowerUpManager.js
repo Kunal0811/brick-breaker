@@ -1,8 +1,13 @@
 import Phaser from "phaser";
+
 import PowerUp from "../objects/PowerUp.js";
+
+import SoundEffects from "../audio/SoundEffects.js";
+
 import { GAME_CONSTANTS } from "../config/gameConstants.js";
 
 const SETTINGS = GAME_CONSTANTS.POWER_UPS;
+
 const TYPES = SETTINGS.TYPES;
 
 export default class PowerUpManager {
@@ -23,6 +28,10 @@ export default class PowerUpManager {
       this,
     );
   }
+
+  // ==========================================
+  // RANDOM POWER-UP
+  // ==========================================
 
   getRandomType() {
     const entries = Object.entries(TYPES);
@@ -45,6 +54,10 @@ export default class PowerUpManager {
     return entries[0][0];
   }
 
+  // ==========================================
+  // SPAWN
+  // ==========================================
+
   trySpawn(x, y, guaranteed = false) {
     if (!this.scene.gameState.isPlaying()) {
       return;
@@ -58,43 +71,64 @@ export default class PowerUpManager {
   }
 
   spawn(x, y, type) {
-    if (!TYPES[type]) return;
+    if (!TYPES[type]) {
+      return;
+    }
 
     const powerUp = new PowerUp(this.scene, x, y, type);
 
     this.group.add(powerUp);
 
-    // Set velocity after adding to the group.
     powerUp.body.setAllowGravity(false);
 
     powerUp.body.setVelocityY(SETTINGS.FALL_SPEED);
 
+    SoundEffects.powerUpDrop();
+
     return powerUp;
   }
+
+  // ==========================================
+  // COLLECTION
+  // ==========================================
 
   handleCollection(paddle, powerUp) {
     if (!this.scene.gameState.isPlaying()) {
       return;
     }
 
-    if (!powerUp.active) return;
+    if (!powerUp.active) {
+      return;
+    }
 
     const type = powerUp.type;
+
     const x = powerUp.x;
     const y = powerUp.y;
 
     powerUp.collect();
+
+    // Play the sound associated with this
+    // specific power-up type.
+    SoundEffects.playPowerUp(type);
 
     this.activate(type);
 
     this.showCollectionEffect(x, y, type);
   }
 
+  // ==========================================
+  // ACTIVATE POWER-UP
+  // ==========================================
+
   activate(type) {
     const config = TYPES[type];
 
-    if (!config) return;
+    if (!config) {
+      return;
+    }
 
+    // Extra life.
     if (type === "EXTRA_LIFE") {
       this.scene.gameState.lives = Math.min(
         SETTINGS.MAX_LIVES,
@@ -106,6 +140,7 @@ export default class PowerUpManager {
       return;
     }
 
+    // Multiball.
     if (type === "MULTIBALL") {
       this.scene.ballManager.spawnMultiball();
 
@@ -114,6 +149,8 @@ export default class PowerUpManager {
       return;
     }
 
+    // Refresh the timer if this effect
+    // is already active.
     const existing = this.activeEffects.get(type);
 
     if (existing) {
@@ -142,9 +179,9 @@ export default class PowerUpManager {
         break;
     }
 
-    const timer = this.scene.time.delayedCall(config.duration, () =>
-      this.expire(type),
-    );
+    const timer = this.scene.time.delayedCall(config.duration, () => {
+      this.expire(type);
+    });
 
     this.activeEffects.set(type, {
       timer,
@@ -152,8 +189,13 @@ export default class PowerUpManager {
     });
 
     this.updateEffectsHUD();
+
     this.scene.updateHUD();
   }
+
+  // ==========================================
+  // EXPAND PADDLE
+  // ==========================================
 
   resizePaddle(multiplier = 1) {
     const paddle = this.scene.paddle;
@@ -166,6 +208,7 @@ export default class PowerUpManager {
     const height = GAME_CONSTANTS.PADDLE.HEIGHT;
 
     paddle.setSize(width, height);
+
     paddle.body.setSize(width, height, true);
 
     const x = Phaser.Math.Clamp(
@@ -177,8 +220,14 @@ export default class PowerUpManager {
     paddle.body.reset(x, paddle.y);
   }
 
+  // ==========================================
+  // EXPIRE POWER-UP
+  // ==========================================
+
   expire(type) {
-    if (!this.activeEffects.has(type)) return;
+    if (!this.activeEffects.has(type)) {
+      return;
+    }
 
     this.activeEffects.delete(type);
 
@@ -204,13 +253,24 @@ export default class PowerUpManager {
         break;
     }
 
+    SoundEffects.powerUpExpired();
+
     this.updateEffectsHUD();
+
     this.scene.updateHUD();
   }
+
+  // ==========================================
+  // SCORE
+  // ==========================================
 
   getScoreMultiplier() {
     return this.scoreMultiplier;
   }
+
+  // ==========================================
+  // COLLECTION EFFECT
+  // ==========================================
 
   showCollectionEffect(x, y, type) {
     const config = TYPES[type];
@@ -237,8 +297,11 @@ export default class PowerUpManager {
 
     this.scene.tweens.add({
       targets: text,
+
       y: y - 45,
+
       alpha: 0,
+
       duration: 900,
 
       onComplete: () => {
@@ -247,13 +310,23 @@ export default class PowerUpManager {
     });
   }
 
+  // ==========================================
+  // POWER-UP HUD
+  // ==========================================
+
   updateEffectsHUD() {
     this.scene.powerUpIndicator?.refresh(this.activeEffects);
   }
 
+  // ==========================================
+  // UPDATE
+  // ==========================================
+
   update() {
     for (const powerUp of [...this.group.getChildren()]) {
-      if (!powerUp.active) continue;
+      if (!powerUp.active) {
+        continue;
+      }
 
       powerUp.update();
 
@@ -265,9 +338,17 @@ export default class PowerUpManager {
     this.updateEffectsHUD();
   }
 
+  // ==========================================
+  // CLEAR DROPS
+  // ==========================================
+
   clearDrops() {
     this.group.clear(true, true);
   }
+
+  // ==========================================
+  // CLEAR ALL EFFECTS
+  // ==========================================
 
   clearAll() {
     for (const effect of this.activeEffects.values()) {

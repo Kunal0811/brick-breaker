@@ -1,5 +1,8 @@
 import Phaser from "phaser";
 import Ball from "../objects/Ball.js";
+
+import SoundEffects from "../audio/SoundEffects.js";
+
 import { GAME_CONSTANTS } from "../config/gameConstants.js";
 
 export default class BallManager {
@@ -21,8 +24,21 @@ export default class BallManager {
     this.fireballEnabled = false;
     this.magneticEnabled = false;
 
+    // Listen for collisions against the play-area walls.
+    const world = this.scene.physics.world;
+
+    world.on("worldbounds", this.handleWorldBounds, this);
+
+    this.scene.events.once("shutdown", () => {
+      world?.off("worldbounds", this.handleWorldBounds, this);
+    });
+
     this.createInitialBall();
   }
+
+  // ==========================================
+  // BALL COLLECTION
+  // ==========================================
 
   getBalls() {
     return this.group.getChildren().filter((ball) => ball.active && ball.body);
@@ -40,12 +56,15 @@ export default class BallManager {
     return this.baseSpeed * this.speedMultiplier;
   }
 
+  // ==========================================
+  // CREATE BALL
+  // ==========================================
+
   createBall(x, y) {
     const ball = new Ball(this.scene, x, y, GAME_CONSTANTS.BALL.RADIUS);
 
     this.group.add(ball);
 
-    // Reapply settings after adding to the group.
     ball.configurePhysics();
 
     ball.speed = this.baseSpeed;
@@ -53,6 +72,9 @@ export default class BallManager {
     ball.setSpeedMultiplier(this.speedMultiplier);
 
     ball.setFireball(this.fireballEnabled);
+
+    // Required for Phaser's "worldbounds" event.
+    ball.body.onWorldBounds = true;
 
     return ball;
   }
@@ -67,6 +89,10 @@ export default class BallManager {
     return ball;
   }
 
+  // ==========================================
+  // BALL LAUNCH
+  // ==========================================
+
   launchAttachedBalls() {
     const attachedBalls = this.getBalls().filter((ball) => !ball.isLaunched);
 
@@ -74,19 +100,31 @@ export default class BallManager {
       return false;
     }
 
+    let launchedCount = 0;
+
     attachedBalls.forEach((ball, index) => {
       ball.followPaddle(this.scene.paddle);
 
+      let launched = false;
+
       if (attachedBalls.length === 1) {
-        ball.launch();
+        launched = ball.launch();
       } else {
         const angle = -130 + (80 * index) / (attachedBalls.length - 1);
 
-        ball.launch(angle);
+        launched = ball.launch(angle);
+      }
+
+      if (launched) {
+        launchedCount++;
       }
     });
 
-    return true;
+    if (launchedCount > 0) {
+      SoundEffects.ballLaunch();
+    }
+
+    return launchedCount > 0;
   }
 
   hasAttachedBalls() {
@@ -100,6 +138,40 @@ export default class BallManager {
       }
     }
   }
+
+  // ==========================================
+  // WALL COLLISION AUDIO
+  // ==========================================
+
+  handleWorldBounds(body, up, down, left, right) {
+    const ball = body?.gameObject;
+
+    if (!this.isBall(ball)) {
+      return;
+    }
+
+    if (!ball.active || !ball.isLaunched) {
+      return;
+    }
+
+    if (!this.scene.gameState.isPlaying()) {
+      return;
+    }
+
+    if (this.scene.isPaused || this.scene.levelIntroActive) {
+      return;
+    }
+
+    // The bottom of the play area is deliberately open.
+    // Only play audio for top, left, and right walls.
+    if (up || left || right) {
+      SoundEffects.wallHit();
+    }
+  }
+
+  // ==========================================
+  // SPEED MANAGEMENT
+  // ==========================================
 
   increaseSpeed() {
     this.baseSpeed = Math.min(
@@ -122,6 +194,10 @@ export default class BallManager {
     }
   }
 
+  // ==========================================
+  // FIREBALL
+  // ==========================================
+
   setFireball(enabled) {
     this.fireballEnabled = enabled;
 
@@ -129,6 +205,10 @@ export default class BallManager {
       ball.setFireball(enabled);
     }
   }
+
+  // ==========================================
+  // MAGNETIC PADDLE
+  // ==========================================
 
   setMagnetic(enabled) {
     const wasEnabled = this.magneticEnabled;
@@ -164,7 +244,13 @@ export default class BallManager {
       paddle,
       Phaser.Math.Clamp(offset, -maxOffset, maxOffset),
     );
+
+    SoundEffects.magneticCatch();
   }
+
+  // ==========================================
+  // MULTIBALL
+  // ==========================================
 
   spawnMultiball() {
     const maxBalls = GAME_CONSTANTS.POWER_UPS.MAX_BALLS ?? 5;
@@ -173,7 +259,9 @@ export default class BallManager {
 
     const count = Math.min(2, availableSlots);
 
-    if (count <= 0) return;
+    if (count <= 0) {
+      return;
+    }
 
     const source = this.getBalls().find((ball) => ball.isLaunched);
 
@@ -200,9 +288,15 @@ export default class BallManager {
 
       const ball = this.createBall(spawnX, spawnY);
 
+      // Multiball's unique sound plays when
+      // the power-up is collected.
       ball.launch(i === 0 ? -125 : -55);
     }
   }
+
+  // ==========================================
+  // UPDATE
+  // ==========================================
 
   update() {
     for (const ball of this.getBalls()) {
@@ -225,6 +319,10 @@ export default class BallManager {
       this.scene.loseLife();
     }
   }
+
+  // ==========================================
+  // RESET
+  // ==========================================
 
   clearBalls() {
     this.group.clear(true, true);

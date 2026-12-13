@@ -1,5 +1,7 @@
 import Phaser from "phaser";
 
+import SoundEffects from "../audio/SoundEffects.js";
+
 export default class StarRating extends Phaser.GameObjects.Container {
   constructor(scene, x, y, options = {}) {
     super(scene, x, y);
@@ -29,6 +31,10 @@ export default class StarRating extends Phaser.GameObjects.Container {
     this.createStars();
   }
 
+  // ==========================================
+  // CREATE STARS
+  // ==========================================
+
   createStars() {
     for (let i = 0; i < this.options.starCount; i++) {
       const star = this.scene.add
@@ -55,6 +61,10 @@ export default class StarRating extends Phaser.GameObjects.Container {
     this.layout();
   }
 
+  // ==========================================
+  // LAYOUT
+  // ==========================================
+
   layout() {
     const totalWidth = (this.stars.length - 1) * this.options.spacing;
 
@@ -67,6 +77,10 @@ export default class StarRating extends Phaser.GameObjects.Container {
     });
   }
 
+  // ==========================================
+  // CLEAR ANIMATIONS
+  // ==========================================
+
   clearAnimations() {
     for (const timer of this.timers) {
       timer.remove(false);
@@ -75,11 +89,19 @@ export default class StarRating extends Phaser.GameObjects.Container {
     this.timers = [];
 
     for (const star of this.stars) {
-      this.scene.tweens.killTweensOf(star);
+      if (!star.scene) {
+        continue;
+      }
+
+      this.scene?.tweens?.killTweensOf(star);
 
       star.setScale(1);
     }
   }
+
+  // ==========================================
+  // SET RATING
+  // ==========================================
 
   setRating(rating, animate = true) {
     this.clearAnimations();
@@ -101,6 +123,8 @@ export default class StarRating extends Phaser.GameObjects.Container {
         return;
       }
 
+      // Display immediately when visual
+      // animations are disabled.
       if (!animate) {
         star.setColor(this.options.activeColor);
 
@@ -113,9 +137,15 @@ export default class StarRating extends Phaser.GameObjects.Container {
         180 + index * 220,
 
         () => {
-          if (!star.scene) return;
+          if (!star.scene || !this.scene || this.scene.isLeaving) {
+            return;
+          }
 
           star.setColor(this.options.activeColor);
+
+          // Each earned star has a
+          // progressively higher sound.
+          SoundEffects.starEarned(index + 1);
 
           this.scene.tweens.add({
             targets: star,
@@ -129,7 +159,9 @@ export default class StarRating extends Phaser.GameObjects.Container {
             ease: "Back.easeOut",
 
             onComplete: () => {
-              if (!star.scene) return;
+              if (!star.scene || !this.scene || this.scene.isLeaving) {
+                return;
+              }
 
               this.scene.tweens.add({
                 targets: star,
@@ -153,6 +185,10 @@ export default class StarRating extends Phaser.GameObjects.Container {
     return this;
   }
 
+  // ==========================================
+  // RESIZE
+  // ==========================================
+
   resize(fontSize, spacing) {
     this.options.fontSize = fontSize;
 
@@ -162,6 +198,10 @@ export default class StarRating extends Phaser.GameObjects.Container {
 
     return this;
   }
+
+  // ==========================================
+  // DESTROY
+  // ==========================================
 
   destroy(fromScene) {
     if (this.scene) {

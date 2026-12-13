@@ -5,6 +5,7 @@ import ToggleSwitch from "../ui/ToggleSwitch.js";
 import AnimatedBackground from "../ui/AnimatedBackground.js";
 
 import SettingsManager from "../systems/SettingsManager.js";
+import AudioManager from "../systems/AudioManager.js";
 import TransitionFactory from "../systems/TransitionFactory.js";
 
 import { THEME } from "../config/theme.js";
@@ -159,7 +160,7 @@ export default class SettingsScene extends Phaser.Scene {
 
   createButtons() {
     this.backButton = new Button(this, 0, 0, {
-      text: "‹ BACK",
+      text: "â€¹ BACK",
       color: THEME.COLORS.PRIMARY,
       hoverColor: THEME.COLORS.PRIMARY_HOVER,
 
@@ -204,6 +205,8 @@ export default class SettingsScene extends Phaser.Scene {
 
     this.settings = result.settings;
 
+    AudioManager.getInstance().refreshSettings();
+
     this.showNotification(
       result.saved ? "Settings saved" : "Settings could not be saved",
       result.saved,
@@ -214,6 +217,8 @@ export default class SettingsScene extends Phaser.Scene {
     const result = SettingsManager.reset();
 
     this.settings = result.settings;
+
+    AudioManager.getInstance().refreshSettings();
 
     for (const row of this.rows) {
       row.toggle.setChecked(this.settings[row.key], true, false);
