@@ -23,6 +23,7 @@ export default class SceneTransitionManager {
     this.isDestroyed = false;
 
     this.previousInputState = null;
+
     this.activeCamera = null;
     this.pendingEvent = null;
     this.pendingCallback = null;
@@ -53,7 +54,9 @@ export default class SceneTransitionManager {
   // ==========================================
 
   lockInput() {
-    if (!this.scene?.input) return;
+    if (!this.scene?.input) {
+      return;
+    }
 
     if (this.previousInputState === null) {
       this.previousInputState = this.scene.input.enabled;
@@ -65,7 +68,9 @@ export default class SceneTransitionManager {
   }
 
   unlockInput() {
-    if (!this.scene?.input) return;
+    if (!this.scene?.input) {
+      return;
+    }
 
     if (this.previousInputState !== null) {
       this.scene.input.enabled = this.previousInputState;
@@ -129,7 +134,9 @@ export default class SceneTransitionManager {
       () => {
         this.removeCameraEvent();
 
-        if (this.isDestroyed) return;
+        if (this.isDestroyed) {
+          return;
+        }
 
         this.isTransitioning = false;
 
@@ -137,7 +144,11 @@ export default class SceneTransitionManager {
       },
     );
 
-    camera.fadeIn(duration, red, green, blue, true);
+    // Phaser 3 fadeIn expects an optional
+    // callback as its fifth parameter.
+    // Do not pass a Boolean.
+
+    camera.fadeIn(duration, red, green, blue);
 
     return true;
   }
@@ -173,13 +184,20 @@ export default class SceneTransitionManager {
       () => {
         this.removeCameraEvent();
 
-        if (this.isDestroyed) return;
+        if (this.isDestroyed) {
+          return;
+        }
 
         onComplete();
       },
     );
 
-    camera.fadeOut(duration, red, green, blue, true);
+    // Phaser 3 fadeOut expects an optional
+    // callback as its fifth parameter.
+    // Completion is already handled by
+    // the registered camera event.
+
+    camera.fadeOut(duration, red, green, blue);
 
     return true;
   }
@@ -195,7 +213,7 @@ export default class SceneTransitionManager {
       return false;
     }
 
-    if (!this.scene.scene.manager.keys[sceneKey]) {
+    if (!this.scene?.scene?.manager?.keys[sceneKey]) {
       console.warn(`Scene "${sceneKey}" is not registered.`);
 
       return false;
@@ -233,7 +251,9 @@ export default class SceneTransitionManager {
   // ==========================================
 
   cancel() {
-    if (this.isDestroyed) return;
+    if (this.isDestroyed) {
+      return;
+    }
 
     this.removeCameraEvent();
 
@@ -251,7 +271,9 @@ export default class SceneTransitionManager {
   // ==========================================
 
   destroy() {
-    if (this.isDestroyed) return;
+    if (this.isDestroyed) {
+      return;
+    }
 
     this.removeCameraEvent();
 
