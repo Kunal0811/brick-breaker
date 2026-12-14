@@ -30,8 +30,8 @@ import { TRANSITION_CONFIG } from "../config/transitionConfig.js";
 const STATES = GAME_CONSTANTS.GAME_STATE;
 
 export default class GameScene extends Phaser.Scene {
-  constructor() {
-    super("GameScene");
+  constructor(sceneKey = "GameScene") {
+    super(sceneKey);
   }
 
   // ==========================================

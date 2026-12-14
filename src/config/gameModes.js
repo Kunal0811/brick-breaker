@@ -60,7 +60,7 @@ export const GAME_MODE_CONFIG = Object.freeze({
 
     powerUpsEnabled: true,
 
-    available: false,
+    available: true,
   }),
 
   [GAME_MODES.TIME_ATTACK]: Object.freeze({

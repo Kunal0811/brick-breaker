@@ -101,7 +101,11 @@ export default class MusicSceneController {
   // ==========================================
 
   getGameplayProfile() {
-    const scene = this.getScene("GameScene");
+    const scene =
+      this.getScene("EndlessScene")?.sys?.isActive() ||
+      this.getScene("EndlessScene")?.sys?.isPaused()
+        ? this.getScene("EndlessScene")
+        : this.getScene("GameScene");
 
     if (!scene) {
       return null;
@@ -182,7 +186,10 @@ export default class MusicSceneController {
 
     if (this.isSceneActive("SettingsScene")) {
       const gameplayAvailable =
-        this.isSceneActive("GameScene") || this.isScenePaused("GameScene");
+        this.isSceneActive("GameScene") ||
+        this.isScenePaused("GameScene") ||
+        this.isSceneActive("EndlessScene") ||
+        this.isScenePaused("EndlessScene");
 
       const track = gameplayAvailable
         ? MUSIC_TRACKS.GAMEPLAY
@@ -211,7 +218,12 @@ export default class MusicSceneController {
 
     // Gameplay.
 
-    if (this.isSceneActive("GameScene") || this.isScenePaused("GameScene")) {
+    if (
+      this.isSceneActive("GameScene") ||
+      this.isScenePaused("GameScene") ||
+      this.isSceneActive("EndlessScene") ||
+      this.isScenePaused("EndlessScene")
+    ) {
       return this.getGameplayProfile();
     }
 

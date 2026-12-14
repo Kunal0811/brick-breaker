@@ -19,6 +19,8 @@ export default class PauseScene extends Phaser.Scene {
     this.currentLevel = data?.level ?? 1;
 
     this.gameSceneKey = data?.gameSceneKey ?? "GameScene";
+
+    this.isEndless = this.gameSceneKey === "EndlessScene";
   }
 
   create() {
@@ -60,6 +62,13 @@ export default class PauseScene extends Phaser.Scene {
 
     this.createButtons();
 
+    if (this.isEndless) {
+      this.levelText.setText(`WAVE ${this.currentLevel}`);
+
+      this.buttons[1].setText("RESTART RUN");
+
+      this.buttons[3].setText("GAME MODES");
+    }
     this.layout();
 
     this.scale.on("resize", this.layout, this);
@@ -347,6 +356,12 @@ export default class PauseScene extends Phaser.Scene {
   // ==========================================
 
   openLevels() {
+    if (this.isEndless) {
+      this.leavePause("GameModeSelectScene");
+
+      return;
+    }
+
     this.leavePause("LevelSelectScene", {
       level: this.currentLevel,
     });
