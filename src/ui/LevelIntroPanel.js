@@ -252,6 +252,8 @@ export default class LevelIntroPanel extends Phaser.GameObjects.Container {
       {
         text: "START LEVEL",
 
+        soundType: "confirm",
+
         width: 280,
 
         height: 46,

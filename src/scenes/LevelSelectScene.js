@@ -1,5 +1,7 @@
 import Phaser from "phaser";
 
+import UISoundEffects from "../audio/UISoundEffects.js";
+
 import ProgressManager from "../systems/ProgressManager.js";
 import TransitionFactory from "../systems/TransitionFactory.js";
 
@@ -576,6 +578,7 @@ export default class LevelSelectScene extends Phaser.Scene {
         width: buttonWidth,
         height: buttonHeight,
         text: "‹ PREV",
+        soundType: "none",
         fontSize: 13,
         color: THEME.COLORS.PANEL_LIGHT,
         hoverColor: THEME.COLORS.BORDER,
@@ -592,6 +595,7 @@ export default class LevelSelectScene extends Phaser.Scene {
         width: buttonWidth,
         height: buttonHeight,
         text: "NEXT ›",
+        soundType: "none",
         fontSize: 13,
         color: THEME.COLORS.PANEL_LIGHT,
         hoverColor: THEME.COLORS.BORDER,
@@ -625,6 +629,8 @@ export default class LevelSelectScene extends Phaser.Scene {
 
     this.page = newPage;
 
+    UISoundEffects.pageChange();
+
     this.render();
   }
 
@@ -645,6 +651,7 @@ export default class LevelSelectScene extends Phaser.Scene {
       width: 72,
       height: 34,
       text: "‹ MENU",
+      soundType: "none",
       fontSize: 12,
       color: THEME.COLORS.PANEL_LIGHT,
       hoverColor: THEME.COLORS.BORDER,
@@ -705,10 +712,18 @@ export default class LevelSelectScene extends Phaser.Scene {
       return;
     }
 
+    UISoundEffects.levelSelect();
+
     this.navigateTo("GameScene", { level });
   }
 
   returnToMenu() {
+    if (this.isNavigating || this.transitions?.isBusy()) {
+      return;
+    }
+
+    UISoundEffects.back();
+
     this.navigateTo("MainMenuScene");
   }
 

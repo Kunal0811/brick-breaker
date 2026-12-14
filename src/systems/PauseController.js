@@ -2,6 +2,8 @@ import Phaser from "phaser";
 
 import SettingsManager from "./SettingsManager.js";
 
+import UISoundEffects from "../audio/UISoundEffects.js";
+
 export default class PauseController {
   constructor(scene) {
     this.scene = scene;
@@ -71,6 +73,8 @@ export default class PauseController {
     const scene = this.scene;
 
     scene.isPaused = true;
+
+    UISoundEffects.pause();
 
     scene.paddle.stop();
 

@@ -51,6 +51,8 @@ export default class GameplayHUD extends Phaser.GameObjects.Container {
 
       text: "‹ LEVELS",
 
+      soundType: "back",
+
       fontSize: 11,
 
       color: THEME.COLORS.PANEL_LIGHT,
@@ -69,6 +71,8 @@ export default class GameplayHUD extends Phaser.GameObjects.Container {
       height: 30,
 
       text: "Ⅱ PAUSE",
+
+      soundType: "none",
 
       fontSize: 11,
 

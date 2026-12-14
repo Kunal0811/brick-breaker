@@ -77,6 +77,7 @@ export default class MainMenuScene extends Phaser.Scene {
   createButtons() {
     this.playButton = new Button(this, 0, 0, {
       text: "PLAY",
+      soundType: "confirm",
       color: THEME.COLORS.PRIMARY,
       hoverColor: THEME.COLORS.PRIMARY_HOVER,
       textColor: "#082f49",
@@ -88,6 +89,7 @@ export default class MainMenuScene extends Phaser.Scene {
 
     this.continueButton = new Button(this, 0, 0, {
       text: `CONTINUE — LEVEL ` + this.stats.highestUnlockedLevel,
+      soundType: "confirm",
 
       color: THEME.COLORS.SUCCESS,
       hoverColor: THEME.COLORS.SUCCESS_HOVER,

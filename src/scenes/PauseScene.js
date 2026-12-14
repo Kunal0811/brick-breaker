@@ -1,5 +1,7 @@
 import Phaser from "phaser";
 
+import UISoundEffects from "../audio/UISoundEffects.js";
+
 import Button from "../ui/Button.js";
 
 import SettingsManager from "../systems/SettingsManager.js";
@@ -91,12 +93,16 @@ export default class PauseScene extends Phaser.Scene {
       () => this.resumeGame(),
     );
 
+    this.buttons[this.buttons.length - 1].setSoundType("none");
+
     this.addMenuButton(
       "RESTART LEVEL",
       THEME.COLORS.PRIMARY,
       THEME.COLORS.PRIMARY_HOVER,
       () => this.restartGame(),
     );
+
+    this.buttons[this.buttons.length - 1].setSoundType("confirm");
 
     this.addMenuButton(
       "SETTINGS",
@@ -112,12 +118,16 @@ export default class PauseScene extends Phaser.Scene {
       () => this.openLevels(),
     );
 
+    this.buttons[this.buttons.length - 1].setSoundType("back");
+
     this.addMenuButton(
       "MAIN MENU",
       THEME.COLORS.PANEL_LIGHT,
       THEME.COLORS.BORDER,
       () => this.openMainMenu(),
     );
+
+    this.buttons[this.buttons.length - 1].setSoundType("back");
   }
 
   addMenuButton(text, color, hoverColor, onClick) {
@@ -269,6 +279,8 @@ export default class PauseScene extends Phaser.Scene {
     }
 
     const gameScene = this.scene.get(this.gameSceneKey);
+
+    UISoundEffects.resume();
 
     const settings = SettingsManager.load();
 

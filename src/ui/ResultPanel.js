@@ -177,6 +177,11 @@ export default class ResultPanel extends Phaser.GameObjects.Container {
         this.executeAction(this.result?.onMenu);
       },
     );
+
+    this.primaryButton.setSoundType("confirm");
+    this.retryButton.setSoundType("confirm");
+    this.levelsButton.setSoundType("back");
+    this.menuButton.setSoundType("back");
   }
 
   addButton(text, color, hoverColor, onClick) {

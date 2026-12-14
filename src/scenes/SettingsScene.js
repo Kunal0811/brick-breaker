@@ -2,11 +2,16 @@ import Phaser from "phaser";
 
 import Button from "../ui/Button.js";
 import ToggleSwitch from "../ui/ToggleSwitch.js";
+import Slider from "../ui/Slider.js";
 import AnimatedBackground from "../ui/AnimatedBackground.js";
 
 import SettingsManager from "../systems/SettingsManager.js";
-import AudioManager from "../systems/AudioManager.js";
+import VolumeController from "../systems/VolumeController.js";
+import SliderInputManager from "../systems/SliderInputManager.js";
+import SettingsLayoutManager from "../systems/SettingsLayoutManager.js";
 import TransitionFactory from "../systems/TransitionFactory.js";
+
+import UISoundEffects from "../audio/UISoundEffects.js";
 
 import { THEME } from "../config/theme.js";
 import { TRANSITION_CONFIG } from "../config/transitionConfig.js";
@@ -15,6 +20,10 @@ export default class SettingsScene extends Phaser.Scene {
   constructor() {
     super("SettingsScene");
   }
+
+  // ==========================================
+  // INITIALIZATION
+  // ==========================================
 
   init(data) {
     this.returnScene = data?.returnScene ?? "MainMenuScene";
@@ -26,32 +35,41 @@ export default class SettingsScene extends Phaser.Scene {
     this.settings = SettingsManager.load();
 
     this.rows = [];
+
     this.isLeaving = false;
+
+    this.notificationTimer = null;
+
+    this.volumeController = new VolumeController();
+
+    this.sliderInputManager = new SliderInputManager(this);
 
     this.backgroundEffect = new AnimatedBackground(this);
 
     this.transitions = TransitionFactory.create(this);
 
+    // All Settings UI elements are placed
+    // inside a common responsive container.
+
+    this.contentContainer = this.add.container(0, 0);
+
+    this.contentContainer.setDepth(10);
+
     this.createTitle();
+
     this.createSettingsPanel();
+
     this.createButtons();
+
     this.createNotification();
 
     this.layout();
 
     this.scale.on("resize", this.handleResize, this);
 
-    this.input.keyboard.on("keydown-ESC", this.goBack, this);
+    this.input.keyboard?.on("keydown-ESC", this.goBack, this);
 
-    this.events.once("shutdown", () => {
-      this.scale.off("resize", this.handleResize, this);
-
-      this.input.keyboard.off("keydown-ESC", this.goBack, this);
-
-      this.notificationTimer?.remove(false);
-
-      this.backgroundEffect?.destroy();
-    });
+    this.events.once("shutdown", this.handleShutdown, this);
 
     if (!this.overlayMode) {
       this.time.delayedCall(0, () => {
@@ -60,6 +78,14 @@ export default class SettingsScene extends Phaser.Scene {
         }
       });
     }
+  }
+
+  // ==========================================
+  // CONTENT CONTAINER
+  // ==========================================
+
+  addToContent(...objects) {
+    this.contentContainer.add(objects);
   }
 
   // ==========================================
@@ -83,25 +109,31 @@ export default class SettingsScene extends Phaser.Scene {
         color: THEME.TEXT.SECONDARY,
       })
       .setOrigin(0.5);
+
+    this.addToContent(this.title, this.subtitle);
   }
 
   // ==========================================
-  // SETTINGS
+  // SETTINGS PANEL
   // ==========================================
 
   createSettingsPanel() {
     this.panel = this.add.graphics();
 
+    this.addToContent(this.panel);
+
     this.createSettingRow(
       "Sound Effects",
       "Gameplay sound effects",
       "soundEnabled",
+      "soundVolume",
     );
 
     this.createSettingRow(
       "Background Music",
-      "Music during gameplay",
+      "Menu and gameplay music",
       "musicEnabled",
+      "musicVolume",
     );
 
     this.createSettingRow(
@@ -117,7 +149,11 @@ export default class SettingsScene extends Phaser.Scene {
     );
   }
 
-  createSettingRow(title, description, key) {
+  // ==========================================
+  // SETTINGS CARD
+  // ==========================================
+
+  createSettingRow(title, description, key, volumeKey = null) {
     const background = this.add.graphics();
 
     const titleText = this.add
@@ -145,12 +181,77 @@ export default class SettingsScene extends Phaser.Scene {
       },
     });
 
+    this.addToContent(background, titleText, descriptionText, toggle);
+
+    let slider = null;
+
+    let divider = null;
+
+    if (volumeKey) {
+      divider = this.add.graphics();
+
+      slider = new Slider(this, 0, 0, {
+        width: 280,
+
+        height: 64,
+
+        label: "Volume",
+
+        min: 0,
+
+        max: 1,
+
+        step: 0.05,
+
+        value: this.settings[volumeKey],
+
+        enabled: this.settings[key],
+
+        showRange: false,
+
+        fontFamily: THEME.FONT.FAMILY,
+
+        labelFontSize: 12,
+
+        valueFontSize: 13,
+
+        trackHeight: 7,
+
+        thumbRadius: 9,
+
+        fillColor: 0x22d3ee,
+
+        trackColor: 0x334155,
+
+        thumbColor: 0xffffff,
+
+        thumbBorderColor: 0x22d3ee,
+
+        onChange: (value) => {
+          this.changeVolume(volumeKey, value);
+        },
+
+        onChangeEnd: (value) => {
+          this.finishVolumeChange(volumeKey, value);
+        },
+      });
+
+      slider.settingKey = volumeKey;
+
+      this.addToContent(divider, slider);
+
+      this.sliderInputManager.register(slider);
+    }
+
     this.rows.push({
       key,
+      volumeKey,
       background,
       titleText,
       descriptionText,
       toggle,
+      slider,
+      divider,
     });
   }
 
@@ -160,9 +261,13 @@ export default class SettingsScene extends Phaser.Scene {
 
   createButtons() {
     this.backButton = new Button(this, 0, 0, {
-      text: "â€¹ BACK",
+      text: "< BACK",
+
       color: THEME.COLORS.PRIMARY,
+
       hoverColor: THEME.COLORS.PRIMARY_HOVER,
+
+      soundType: "none",
 
       onClick: () => {
         this.goBack();
@@ -171,14 +276,21 @@ export default class SettingsScene extends Phaser.Scene {
 
     this.resetButton = new Button(this, 0, 0, {
       text: "RESET DEFAULTS",
+
       color: THEME.COLORS.PANEL_LIGHT,
+
       hoverColor: THEME.COLORS.BORDER,
+
       fontSize: 14,
+
+      soundType: "none",
 
       onClick: () => {
         this.resetSettings();
       },
     });
+
+    this.addToContent(this.backButton, this.resetButton);
   }
 
   // ==========================================
@@ -194,45 +306,16 @@ export default class SettingsScene extends Phaser.Scene {
         align: "center",
       })
       .setOrigin(0.5)
-      .setDepth(100)
       .setVisible(false);
 
-    this.notificationTimer = null;
-  }
-
-  changeSetting(key, value) {
-    const result = SettingsManager.set(key, value);
-
-    this.settings = result.settings;
-
-    AudioManager.getInstance().refreshSettings();
-
-    this.showNotification(
-      result.saved ? "Settings saved" : "Settings could not be saved",
-      result.saved,
-    );
-  }
-
-  resetSettings() {
-    const result = SettingsManager.reset();
-
-    this.settings = result.settings;
-
-    AudioManager.getInstance().refreshSettings();
-
-    for (const row of this.rows) {
-      row.toggle.setChecked(this.settings[row.key], true, false);
-    }
-
-    this.showNotification(
-      result.saved
-        ? "Default settings restored"
-        : "Settings could not be saved",
-      result.saved,
-    );
+    this.addToContent(this.notification);
   }
 
   showNotification(message, success = true) {
+    if (this.isLeaving) {
+      return;
+    }
+
     this.notificationTimer?.remove(false);
 
     this.notification
@@ -241,66 +324,201 @@ export default class SettingsScene extends Phaser.Scene {
       .setVisible(true);
 
     this.notificationTimer = this.time.delayedCall(1800, () => {
-      this.notification.setVisible(false);
+      this.notification?.setVisible(false);
     });
   }
 
   // ==========================================
-  // LAYOUT
+  // SETTINGS TOGGLES
+  // ==========================================
+
+  changeSetting(key, value) {
+    if (this.isLeaving) {
+      return;
+    }
+
+    this.finishActiveSliders();
+
+    this.volumeController.commitPendingVolumes();
+
+    const result = SettingsManager.set(key, value);
+
+    this.settings = result.settings;
+
+    this.volumeController.synchronize(this.settings);
+
+    this.synchronizeControls();
+
+    this.sliderInputManager.clearFocus();
+
+    this.showNotification(
+      result.saved ? "Settings saved" : "Settings could not be saved",
+
+      result.saved,
+    );
+  }
+
+  // ==========================================
+  // LIVE VOLUME PREVIEW
+  // ==========================================
+
+  changeVolume(key, value) {
+    if (this.isLeaving) {
+      return;
+    }
+
+    this.volumeController.previewVolume(key, value);
+  }
+
+  // ==========================================
+  // COMMIT VOLUME
+  // ==========================================
+
+  finishVolumeChange(key, value) {
+    if (this.isLeaving) {
+      return;
+    }
+
+    const result = this.volumeController.commitVolume(key, value);
+
+    this.settings = result.settings;
+
+    const percentage = Math.round(this.settings[key] * 100);
+
+    const label = key === "soundVolume" ? "Sound volume" : "Music volume";
+
+    this.showNotification(
+      result.saved ? `${label}: ${percentage}%` : "Volume could not be saved",
+
+      result.saved,
+    );
+  }
+
+  // ==========================================
+  // FINISH ACTIVE SLIDER INTERACTIONS
+  // ==========================================
+
+  finishActiveSliders(emitChangeEnd = true) {
+    for (const row of this.rows) {
+      row.slider?.finishDragging(emitChangeEnd);
+    }
+  }
+
+  // ==========================================
+  // SYNCHRONIZE CONTROLS
+  // ==========================================
+
+  synchronizeControls() {
+    for (const row of this.rows) {
+      row.toggle.setChecked(this.settings[row.key], true, false);
+
+      if (row.slider) {
+        row.slider.setValue(this.settings[row.volumeKey], false);
+
+        row.slider.setEnabled(this.settings[row.key]);
+      }
+    }
+  }
+
+  // ==========================================
+  // RESET DEFAULT SETTINGS
+  // ==========================================
+
+  resetSettings() {
+    if (this.isLeaving) {
+      return;
+    }
+
+    this.finishActiveSliders(false);
+
+    this.sliderInputManager.clearFocus();
+
+    this.volumeController.cancelPendingVolumes();
+
+    const result = SettingsManager.reset();
+
+    this.settings = result.settings;
+
+    this.volumeController.synchronize(this.settings);
+
+    this.synchronizeControls();
+
+    if (result.saved) {
+      UISoundEffects.success();
+    } else {
+      UISoundEffects.error();
+    }
+
+    this.showNotification(
+      result.saved
+        ? "Default settings restored"
+        : "Settings could not be saved",
+
+      result.saved,
+    );
+  }
+
+  // ==========================================
+  // RESPONSIVE SETTINGS LAYOUT
   // ==========================================
 
   layout() {
+    if (!this.contentContainer || this.isLeaving) {
+      return;
+    }
+
     const width = this.scale.width;
 
     const height = this.scale.height;
 
-    const centerX = width / 2;
+    const layout = SettingsLayoutManager.calculate(width, height, this.rows);
 
-    const compact = height < 580;
+    this.currentLayout = layout;
 
-    const landscape = width > height * 1.3 && width >= 600;
+    const {
+      compact,
+      ultraCompact,
+      columns,
+      panelWidth,
+      panelHeight,
+      gap,
+      padding,
+      headerHeight,
+      buttonHeight,
+      titleHeight,
+      rowCount,
+      rowWidth,
+      rowHeights,
+      scale,
+      startY,
+    } = layout;
 
-    const columns = landscape ? 2 : 1;
+    // Coordinates below are relative to
+    // the common Settings container.
 
-    const panelWidth = Math.min(width - 24, landscape ? 850 : 480);
+    this.contentContainer.setScale(scale);
 
-    const rowHeight = compact ? 54 : 72;
+    this.contentContainer.setPosition(width / 2, startY);
 
-    const gap = compact ? 8 : 12;
-
-    const padding = compact ? 10 : 14;
-
-    const rowWidth = (panelWidth - padding * 2 - gap * (columns - 1)) / columns;
-
-    const rowCount = Math.ceil(this.rows.length / columns);
-
-    const panelHeight =
-      rowCount * rowHeight + (rowCount - 1) * gap + padding * 2;
-
-    const titleHeight = compact ? 22 : 32;
-
-    const headerHeight = compact ? 55 : 80;
-
-    const buttonHeight = compact ? 36 : 48;
-
-    const footerHeight = compact ? 30 : 40;
-
-    const contentHeight =
-      headerHeight + panelHeight + gap + buttonHeight + footerHeight;
-
-    const startY = Math.max(8, (height - contentHeight) / 2);
+    // ======================================
+    // HEADER
+    // ======================================
 
     this.title.setFontSize(titleHeight);
 
-    this.title.setPosition(centerX, startY + titleHeight / 2);
+    this.title.setPosition(0, titleHeight / 2);
 
-    this.subtitle.setFontSize(width < 350 ? 11 : 13);
+    this.subtitle.setFontSize(width < 350 || ultraCompact ? 10 : 13);
 
-    this.subtitle.setPosition(centerX, startY + titleHeight + 14);
+    this.subtitle.setPosition(0, titleHeight + 12);
 
-    const panelX = centerX - panelWidth / 2;
+    // ======================================
+    // PANEL
+    // ======================================
 
-    const panelY = startY + headerHeight;
+    const panelX = -panelWidth / 2;
+
+    const panelY = headerHeight;
 
     this.panel.clear();
 
@@ -312,17 +530,35 @@ export default class SettingsScene extends Phaser.Scene {
 
     this.panel.strokeRoundedRect(panelX, panelY, panelWidth, panelHeight, 14);
 
-    this.rows.forEach((row, index) => {
-      const column = index % columns;
+    // ======================================
+    // SETTINGS CARDS
+    // ======================================
 
-      const rowIndex = Math.floor(index / columns);
+    let currentY = panelY + padding;
 
-      const x = panelX + padding + column * (rowWidth + gap);
+    for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+      const rowHeight = rowHeights[rowIndex];
 
-      const y = panelY + padding + rowIndex * (rowHeight + gap);
+      for (let column = 0; column < columns; column++) {
+        const index = rowIndex * columns + column;
 
-      this.layoutRow(row, x, y, rowWidth, rowHeight);
-    });
+        const row = this.rows[index];
+
+        if (!row) {
+          continue;
+        }
+
+        const x = panelX + padding + column * (rowWidth + gap);
+
+        this.layoutRow(row, x, currentY, rowWidth, rowHeight, compact);
+      }
+
+      currentY += rowHeight + gap;
+    }
+
+    // ======================================
+    // BOTTOM BUTTONS
+    // ======================================
 
     const buttonWidth = Math.min(200, (panelWidth - gap) / 2);
 
@@ -332,18 +568,28 @@ export default class SettingsScene extends Phaser.Scene {
 
     this.resetButton.resize(buttonWidth, buttonHeight);
 
-    this.backButton.setPosition(centerX - (buttonWidth + gap) / 2, buttonY);
+    this.backButton.setPosition(-(buttonWidth + gap) / 2, buttonY);
 
-    this.resetButton.setPosition(centerX + (buttonWidth + gap) / 2, buttonY);
+    this.resetButton.setPosition((buttonWidth + gap) / 2, buttonY);
 
     this.backButton.label.setFontSize(compact ? 13 : 16);
 
     this.resetButton.label.setFontSize(compact ? 11 : 13);
 
-    this.notification.setPosition(centerX, buttonY + buttonHeight / 2 + 16);
+    // ======================================
+    // NOTIFICATION
+    // ======================================
+
+    this.notification.setFontSize(compact ? 11 : 13);
+
+    this.notification.setPosition(0, buttonY + buttonHeight / 2 + 12);
   }
 
-  layoutRow(row, x, y, width, height) {
+  // ==========================================
+  // INDIVIDUAL SETTINGS CARD
+  // ==========================================
+
+  layoutRow(row, x, y, width, height, compact) {
     row.background.clear();
 
     row.background.fillStyle(THEME.COLORS.PANEL_LIGHT, 0.85);
@@ -352,19 +598,81 @@ export default class SettingsScene extends Phaser.Scene {
 
     const small = width < 300;
 
-    row.titleText.setFontSize(small ? 13 : 16);
+    const hasSlider = Boolean(row.slider);
 
-    row.descriptionText.setFontSize(small ? 10 : 12);
+    const titleFontSize = small || compact ? 13 : 16;
+
+    const descriptionFontSize = small || compact ? 10 : 12;
+
+    const headerHeight = hasSlider ? (compact ? 42 : 62) : height;
+
+    row.titleText.setFontSize(titleFontSize);
+
+    row.descriptionText.setFontSize(descriptionFontSize);
 
     row.descriptionText.setWordWrapWidth(Math.max(80, width - 85));
 
-    row.titleText.setPosition(x + 12, y + height * 0.32);
+    row.titleText.setPosition(x + 12, y + headerHeight * 0.3);
 
-    row.descriptionText.setPosition(x + 12, y + height * 0.72);
+    row.descriptionText.setPosition(x + 12, y + headerHeight * 0.72);
 
-    row.toggle.resize(small ? 44 : 54, small ? 24 : 28);
+    row.toggle.resize(small || compact ? 44 : 54, small || compact ? 24 : 28);
 
-    row.toggle.setPosition(x + width - (small ? 32 : 39), y + height / 2);
+    row.toggle.setPosition(
+      x + width - (small || compact ? 32 : 39),
+
+      y + headerHeight / 2,
+    );
+
+    if (!hasSlider) {
+      return;
+    }
+
+    // ======================================
+    // VOLUME DIVIDER
+    // ======================================
+
+    const dividerY = y + headerHeight;
+
+    row.divider.clear();
+
+    row.divider.lineStyle(1, THEME.COLORS.BORDER, 0.5);
+
+    row.divider.lineBetween(x + 12, dividerY, x + width - 12, dividerY);
+
+    // ======================================
+    // VOLUME SLIDER
+    // ======================================
+
+    const sliderHeight = Math.max(64, height - headerHeight);
+
+    row.slider.resize(width - 12, sliderHeight);
+
+    row.slider.setPosition(
+      x + width / 2,
+
+      dividerY + (height - headerHeight) / 2,
+    );
+  }
+
+  // ==========================================
+  // DISABLE SETTINGS INTERACTION
+  // ==========================================
+
+  disableControls() {
+    this.sliderInputManager.clearFocus();
+
+    for (const row of this.rows) {
+      row.slider?.setEnabled(false);
+
+      if (row.toggle.input) {
+        row.toggle.input.enabled = false;
+      }
+    }
+
+    this.backButton.setEnabled(false);
+
+    this.resetButton.setEnabled(false);
   }
 
   // ==========================================
@@ -376,7 +684,15 @@ export default class SettingsScene extends Phaser.Scene {
       return;
     }
 
+    this.finishActiveSliders();
+
+    this.volumeController.commitPendingVolumes();
+
     this.isLeaving = true;
+
+    this.disableControls();
+
+    UISoundEffects.back();
 
     if (this.overlayMode) {
       this.scene.resume(this.returnScene);
@@ -399,10 +715,89 @@ export default class SettingsScene extends Phaser.Scene {
     }
   }
 
+  // ==========================================
+  // RESIZE AND ROTATION
+  // ==========================================
+
   handleResize() {
-    this.backgroundEffect.resize();
+    if (this.isLeaving) {
+      return;
+    }
+
+    this.finishActiveSliders();
+
+    this.volumeController.commitPendingVolumes();
+
+    this.settings = SettingsManager.load();
+
+    this.sliderInputManager.clearFocus();
+
+    this.backgroundEffect?.resize();
+
     this.layout();
+
+    this.synchronizeControls();
   }
+
+  // ==========================================
+  // DIAGNOSTICS
+  // ==========================================
+
+  getSettingsStatus() {
+    return {
+      settings: {
+        ...this.settings,
+      },
+
+      layout: {
+        ...this.currentLayout,
+      },
+
+      volume: this.volumeController?.getStatus(),
+
+      input: this.sliderInputManager?.getStatus(),
+
+      isLeaving: this.isLeaving,
+
+      overlayMode: this.overlayMode,
+    };
+  }
+
+  // ==========================================
+  // SCENE SHUTDOWN
+  // ==========================================
+
+  handleShutdown() {
+    this.scale.off("resize", this.handleResize, this);
+
+    this.input.keyboard?.off("keydown-ESC", this.goBack, this);
+
+    this.notificationTimer?.remove(false);
+
+    this.notificationTimer = null;
+
+    this.sliderInputManager?.destroy();
+
+    this.volumeController?.destroy();
+
+    this.backgroundEffect?.destroy();
+
+    this.sliderInputManager = null;
+
+    this.volumeController = null;
+
+    this.backgroundEffect = null;
+
+    this.contentContainer = null;
+
+    this.rows = [];
+
+    this.currentLayout = null;
+  }
+
+  // ==========================================
+  // UPDATE
+  // ==========================================
 
   update(time, delta) {
     this.backgroundEffect?.update(delta);
