@@ -430,6 +430,10 @@ export default class GameModeSelectScene extends Phaser.Scene {
       [GAME_MODES.ENDLESS]: "EndlessScene",
 
       [GAME_MODES.TIME_ATTACK]: "TimeAttackScene",
+
+      [GAME_MODES.SURVIVAL]: "SurvivalScene",
+
+      [GAME_MODES.DAILY_CHALLENGE]: "DailyChallengeScene",
     };
 
     const destination = destinations[mode] ?? "GameScene";

@@ -20,9 +20,13 @@ export default class PauseScene extends Phaser.Scene {
 
     this.gameSceneKey = data?.gameSceneKey ?? "GameScene";
 
+    this.isDailyChallenge = this.gameSceneKey === "DailyChallengeScene";
+
     this.isEndless =
       this.gameSceneKey === "EndlessScene" ||
-      this.gameSceneKey === "TimeAttackScene";
+      this.gameSceneKey === "TimeAttackScene" ||
+      this.gameSceneKey === "SurvivalScene" ||
+      this.isDailyChallenge;
   }
 
   create() {
@@ -71,6 +75,15 @@ export default class PauseScene extends Phaser.Scene {
 
       this.buttons[3].setText("GAME MODES");
     }
+
+    if (this.isDailyChallenge) {
+      this.levelText.setText("DAILY CHALLENGE");
+
+      this.buttons[1].setText("RESTART CHALLENGE");
+
+      this.buttons[3].setText("GAME MODES");
+    }
+
     this.layout();
 
     this.scale.on("resize", this.layout, this);
@@ -331,6 +344,16 @@ export default class PauseScene extends Phaser.Scene {
   }
 
   restartGame() {
+    const gameScene = this.scene.get(this.gameSceneKey);
+
+    if (this.isDailyChallenge) {
+      this.leavePause(this.gameSceneKey, {
+        dailyChallengeId: gameScene.dailyChallengeId,
+      });
+
+      return;
+    }
+
     this.leavePause(this.gameSceneKey, {
       level: this.currentLevel,
     });

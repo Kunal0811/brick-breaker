@@ -1,8 +1,12 @@
 export const GAME_MODES = Object.freeze({
   CLASSIC: "classic",
+
   ENDLESS: "endless",
+
   TIME_ATTACK: "time_attack",
+
   SURVIVAL: "survival",
+
   DAILY_CHALLENGE: "daily_challenge",
 });
 
@@ -116,7 +120,7 @@ export const GAME_MODE_CONFIG = Object.freeze({
 
     powerUpsEnabled: true,
 
-    available: false,
+    available: true,
   }),
 
   [GAME_MODES.DAILY_CHALLENGE]: Object.freeze({
@@ -144,14 +148,18 @@ export const GAME_MODE_CONFIG = Object.freeze({
 
     powerUpsEnabled: true,
 
-    available: false,
+    available: true,
   }),
 });
 
 export const GAME_MODE_ORDER = Object.freeze([
   GAME_MODES.CLASSIC,
+
   GAME_MODES.ENDLESS,
+
   GAME_MODES.TIME_ATTACK,
+
   GAME_MODES.SURVIVAL,
+
   GAME_MODES.DAILY_CHALLENGE,
 ]);

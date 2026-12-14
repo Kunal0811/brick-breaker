@@ -10,6 +10,8 @@ import LevelSelectScene from "../scenes/LevelSelectScene.js";
 import GameScene from "../scenes/GameScene.js";
 import EndlessScene from "../scenes/EndlessScene.js";
 import TimeAttackScene from "../scenes/TimeAttackScene.js";
+import SurvivalScene from "../scenes/SurvivalScene.js";
+import DailyChallengeScene from "../scenes/DailyChallengeScene.js";
 
 import PauseScene from "../scenes/PauseScene.js";
 import SettingsScene from "../scenes/SettingsScene.js";
@@ -61,6 +63,8 @@ const gameConfig = {
     GameScene,
     EndlessScene,
     TimeAttackScene,
+    SurvivalScene,
+    DailyChallengeScene,
     PauseScene,
     SettingsScene,
   ],

@@ -6,6 +6,8 @@ import SoundEffects from "../audio/SoundEffects.js";
 
 import { GAME_CONSTANTS } from "../config/gameConstants.js";
 
+import { GAME_MODES, GAME_MODE_CONFIG } from "../config/gameModes.js";
+
 const SETTINGS = GAME_CONSTANTS.POWER_UPS;
 
 const TYPES = SETTINGS.TYPES;
@@ -30,16 +32,74 @@ export default class PowerUpManager {
   }
 
   // ==========================================
+  // GAME MODE CONFIGURATION
+  // ==========================================
+
+  getModeConfig() {
+    const mode = this.scene.mode ?? GAME_MODES.CLASSIC;
+
+    return GAME_MODE_CONFIG[mode] ?? GAME_MODE_CONFIG[GAME_MODES.CLASSIC];
+  }
+
+  arePowerUpsEnabled() {
+    return this.getModeConfig().powerUpsEnabled !== false;
+  }
+
+  isPowerUpAllowed(type) {
+    if (!TYPES[type]) {
+      return false;
+    }
+
+    if (!this.arePowerUpsEnabled()) {
+      return false;
+    }
+
+    const config = this.getModeConfig();
+
+    if (type === "EXTRA_LIFE") {
+      // Extra lives are unnecessary when
+      // the game mode has unlimited lives.
+
+      if (config.unlimitedLives) {
+        return false;
+      }
+
+      // Survival and other single-life modes
+      // must not allow additional lives.
+
+      if (config.maxLives <= 1) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  getAvailablePowerUps() {
+    return Object.entries(TYPES).filter(
+      ([type, config]) => this.isPowerUpAllowed(type) && config.weight > 0,
+    );
+  }
+
+  // ==========================================
   // RANDOM POWER-UP
   // ==========================================
 
   getRandomType() {
-    const entries = Object.entries(TYPES);
+    const entries = this.getAvailablePowerUps();
+
+    if (entries.length === 0) {
+      return null;
+    }
 
     const totalWeight = entries.reduce(
       (total, [, config]) => total + config.weight,
       0,
     );
+
+    if (totalWeight <= 0) {
+      return null;
+    }
 
     let random = Math.random() * totalWeight;
 
@@ -63,15 +123,25 @@ export default class PowerUpManager {
       return;
     }
 
+    if (!this.arePowerUpsEnabled()) {
+      return;
+    }
+
     if (!guaranteed && Math.random() >= SETTINGS.DROP_CHANCE) {
       return;
     }
 
-    return this.spawn(x, y, this.getRandomType());
+    const type = this.getRandomType();
+
+    if (!type) {
+      return;
+    }
+
+    return this.spawn(x, y, type);
   }
 
   spawn(x, y, type) {
-    if (!TYPES[type]) {
+    if (!this.isPowerUpAllowed(type)) {
       return;
     }
 
@@ -106,10 +176,17 @@ export default class PowerUpManager {
     const x = powerUp.x;
     const y = powerUp.y;
 
+    // Remove unsupported power-ups without
+    // applying their effects.
+
+    if (!this.isPowerUpAllowed(type)) {
+      powerUp.collect();
+
+      return;
+    }
+
     powerUp.collect();
 
-    // Play the sound associated with this
-    // specific power-up type.
     SoundEffects.playPowerUp(type);
 
     this.activate(type);
@@ -122,16 +199,23 @@ export default class PowerUpManager {
   // ==========================================
 
   activate(type) {
-    const config = TYPES[type];
-
-    if (!config) {
+    if (!this.isPowerUpAllowed(type)) {
       return;
     }
 
-    // Extra life.
+    const config = TYPES[type];
+
+    // ========================================
+    // EXTRA LIFE
+    // ========================================
+
     if (type === "EXTRA_LIFE") {
+      const modeConfig = this.getModeConfig();
+
+      const maxLives = modeConfig.maxLives ?? SETTINGS.MAX_LIVES;
+
       this.scene.gameState.lives = Math.min(
-        SETTINGS.MAX_LIVES,
+        maxLives,
         this.scene.gameState.lives + 1,
       );
 
@@ -140,7 +224,10 @@ export default class PowerUpManager {
       return;
     }
 
-    // Multiball.
+    // ========================================
+    // MULTIBALL
+    // ========================================
+
     if (type === "MULTIBALL") {
       this.scene.ballManager.spawnMultiball();
 
@@ -151,11 +238,16 @@ export default class PowerUpManager {
 
     // Refresh the timer if this effect
     // is already active.
+
     const existing = this.activeEffects.get(type);
 
     if (existing) {
       existing.timer.remove(false);
     }
+
+    // ========================================
+    // TIMED POWER-UPS
+    // ========================================
 
     switch (type) {
       case "EXPAND_PADDLE":
@@ -275,13 +367,22 @@ export default class PowerUpManager {
   showCollectionEffect(x, y, type) {
     const config = TYPES[type];
 
+    if (!config) {
+      return;
+    }
+
     const text = this.scene.add
       .text(x, y, config.label, {
         fontFamily: "Arial",
+
         fontSize: "15px",
+
         fontStyle: "bold",
+
         color: "#ffffff",
+
         stroke: "#101525",
+
         strokeThickness: 3,
       })
       .setOrigin(0.5)
