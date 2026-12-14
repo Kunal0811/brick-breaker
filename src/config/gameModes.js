@@ -88,7 +88,7 @@ export const GAME_MODE_CONFIG = Object.freeze({
 
     powerUpsEnabled: true,
 
-    available: false,
+    available: true,
   }),
 
   [GAME_MODES.SURVIVAL]: Object.freeze({

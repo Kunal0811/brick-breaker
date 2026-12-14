@@ -20,7 +20,9 @@ export default class PauseScene extends Phaser.Scene {
 
     this.gameSceneKey = data?.gameSceneKey ?? "GameScene";
 
-    this.isEndless = this.gameSceneKey === "EndlessScene";
+    this.isEndless =
+      this.gameSceneKey === "EndlessScene" ||
+      this.gameSceneKey === "TimeAttackScene";
   }
 
   create() {

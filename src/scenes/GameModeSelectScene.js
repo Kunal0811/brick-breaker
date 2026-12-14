@@ -426,8 +426,13 @@ export default class GameModeSelectScene extends Phaser.Scene {
     if (!session) {
       return;
     }
-    const destination =
-      mode === GAME_MODES.ENDLESS ? "EndlessScene" : "GameScene";
+    const destinations = {
+      [GAME_MODES.ENDLESS]: "EndlessScene",
+
+      [GAME_MODES.TIME_ATTACK]: "TimeAttackScene",
+    };
+
+    const destination = destinations[mode] ?? "GameScene";
 
     this.navigateTo(destination, session);
   }

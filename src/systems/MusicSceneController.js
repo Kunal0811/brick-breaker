@@ -101,11 +101,7 @@ export default class MusicSceneController {
   // ==========================================
 
   getGameplayProfile() {
-    const scene =
-      this.getScene("EndlessScene")?.sys?.isActive() ||
-      this.getScene("EndlessScene")?.sys?.isPaused()
-        ? this.getScene("EndlessScene")
-        : this.getScene("GameScene");
+    const scene = this.getActiveGameplayScene();
 
     if (!scene) {
       return null;
@@ -141,7 +137,7 @@ export default class MusicSceneController {
 
     // Game paused.
 
-    if (scene.isPaused || this.isScenePaused("GameScene")) {
+    if (scene.isPaused || scene.sys.isPaused()) {
       return this.createProfile(
         "paused",
 
@@ -185,11 +181,7 @@ export default class MusicSceneController {
     // because it can appear over other scenes.
 
     if (this.isSceneActive("SettingsScene")) {
-      const gameplayAvailable =
-        this.isSceneActive("GameScene") ||
-        this.isScenePaused("GameScene") ||
-        this.isSceneActive("EndlessScene") ||
-        this.isScenePaused("EndlessScene");
+      const gameplayAvailable = this.hasActiveGameplayScene();
 
       const track = gameplayAvailable
         ? MUSIC_TRACKS.GAMEPLAY
@@ -218,15 +210,9 @@ export default class MusicSceneController {
 
     // Gameplay.
 
-    if (
-      this.isSceneActive("GameScene") ||
-      this.isScenePaused("GameScene") ||
-      this.isSceneActive("EndlessScene") ||
-      this.isScenePaused("EndlessScene")
-    ) {
+    if (this.hasActiveGameplayScene()) {
       return this.getGameplayProfile();
     }
-
     // Level selection.
 
     if (this.isSceneActive("LevelSelectScene")) {
@@ -448,6 +434,28 @@ export default class MusicSceneController {
         .filter((scene) => scene.sys?.isPaused())
         .map((scene) => scene.sys.settings.key),
     };
+  }
+
+  getActiveGameplayScene() {
+    const gameplayScenes = [
+      "GameScene",
+      "EndlessScene",
+      "TimeAttackScene",
+      "SurvivalScene",
+      "DailyChallengeScene",
+    ];
+
+    for (const key of gameplayScenes) {
+      if (this.isSceneActive(key) || this.isScenePaused(key)) {
+        return this.getScene(key);
+      }
+    }
+
+    return null;
+  }
+
+  hasActiveGameplayScene() {
+    return this.getActiveGameplayScene() !== null;
   }
 
   // ==========================================

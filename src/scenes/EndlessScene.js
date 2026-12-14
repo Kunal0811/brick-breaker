@@ -19,8 +19,8 @@ import { TRANSITION_CONFIG } from "../config/transitionConfig.js";
 const STATES = GAME_CONSTANTS.GAME_STATE;
 
 export default class EndlessScene extends GameScene {
-  constructor() {
-    super("EndlessScene");
+  constructor(sceneKey = "EndlessScene") {
+    super(sceneKey);
   }
 
   // ==========================================

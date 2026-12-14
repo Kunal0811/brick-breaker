@@ -1,21 +1,17 @@
 import Phaser from "phaser";
 
 import BootScene from "../scenes/BootScene.js";
-
 import LoadingScene from "../scenes/LoadingScene.js";
 
 import MainMenuScene from "../scenes/MainMenuScene.js";
-
 import GameModeSelectScene from "../scenes/GameModeSelectScene.js";
-
 import LevelSelectScene from "../scenes/LevelSelectScene.js";
 
 import GameScene from "../scenes/GameScene.js";
-
 import EndlessScene from "../scenes/EndlessScene.js";
+import TimeAttackScene from "../scenes/TimeAttackScene.js";
 
 import PauseScene from "../scenes/PauseScene.js";
-
 import SettingsScene from "../scenes/SettingsScene.js";
 
 const gameConfig = {
@@ -64,6 +60,7 @@ const gameConfig = {
     LevelSelectScene,
     GameScene,
     EndlessScene,
+    TimeAttackScene,
     PauseScene,
     SettingsScene,
   ],
