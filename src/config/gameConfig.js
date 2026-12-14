@@ -4,6 +4,7 @@ import BootScene from "../scenes/BootScene.js";
 import LoadingScene from "../scenes/LoadingScene.js";
 
 import MainMenuScene from "../scenes/MainMenuScene.js";
+import GameModeSelectScene from "../scenes/GameModeSelectScene.js";
 import LevelSelectScene from "../scenes/LevelSelectScene.js";
 import GameScene from "../scenes/GameScene.js";
 import PauseScene from "../scenes/PauseScene.js";
@@ -51,6 +52,7 @@ const gameConfig = {
     BootScene,
     LoadingScene,
     MainMenuScene,
+    GameModeSelectScene,
     LevelSelectScene,
     GameScene,
     PauseScene,

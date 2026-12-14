@@ -25,7 +25,14 @@ export default class AudioLifecycleManager {
     this.lastSuspendReason = null;
     this.lastRecoveryTime = null;
 
+    this.maxRecoveryWait = 2500;
+
+    this.recoveryRetryDelay = 800;
+    this.recoveryTimer = null;
+
     this.operationQueue = Promise.resolve();
+
+    this.recoveryGeneration = 0;
 
     this.handleVisibilityChange = this.handleVisibilityChange.bind(this);
 
@@ -40,6 +47,10 @@ export default class AudioLifecycleManager {
     this.handleUserGesture = this.handleUserGesture.bind(this);
 
     this.handleContextStateChange = this.handleContextStateChange.bind(this);
+
+    this.handlePageFreeze = this.handlePageFreeze.bind(this);
+
+    this.handlePageResume = this.handlePageResume.bind(this);
 
     this.start();
   }
@@ -56,20 +67,27 @@ export default class AudioLifecycleManager {
     this.isStarted = true;
 
     this.registerListeners();
-
     this.attachAudioContext();
 
     if (document.hidden) {
       this.suspend("visibility");
     }
+
+    if (!document.hasFocus()) {
+      this.suspend("window-blur");
+    }
   }
 
   // ==========================================
-  // BROWSER EVENT LISTENERS
+  // EVENT REGISTRATION
   // ==========================================
 
   registerListeners() {
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
+
+    document.addEventListener("freeze", this.handlePageFreeze);
+
+    document.addEventListener("resume", this.handlePageResume);
 
     window.addEventListener("blur", this.handleWindowBlur);
 
@@ -91,6 +109,10 @@ export default class AudioLifecycleManager {
       "visibilitychange",
       this.handleVisibilityChange,
     );
+
+    document.removeEventListener("freeze", this.handlePageFreeze);
+
+    document.removeEventListener("resume", this.handlePageResume);
 
     window.removeEventListener("blur", this.handleWindowBlur);
 
@@ -140,7 +162,7 @@ export default class AudioLifecycleManager {
 
   enqueue(operation) {
     this.operationQueue = this.operationQueue
-      .catch(() => {})
+      .catch(() => false)
       .then(async () => {
         if (this.isDestroyed) {
           return false;
@@ -149,7 +171,7 @@ export default class AudioLifecycleManager {
         return operation();
       })
       .catch((error) => {
-        console.warn("[AudioLifecycle] Operation failed.", error);
+        console.warn("[AudioLifecycle] Operation failed:", error);
 
         return false;
       });
@@ -158,7 +180,37 @@ export default class AudioLifecycleManager {
   }
 
   // ==========================================
-  // SUSPENSION STATE
+  // RECOVERY TIMER
+  // ==========================================
+
+  clearRecoveryTimer() {
+    if (this.recoveryTimer !== null) {
+      clearTimeout(this.recoveryTimer);
+
+      this.recoveryTimer = null;
+    }
+  }
+
+  scheduleRecovery(delay = this.recoveryRetryDelay) {
+    if (
+      this.isDestroyed ||
+      this.shouldSuspend() ||
+      this.recoveryTimer !== null
+    ) {
+      return;
+    }
+
+    this.recoveryTimer = setTimeout(() => {
+      this.recoveryTimer = null;
+
+      if (!this.isDestroyed && !this.shouldSuspend() && !this.isRecovering) {
+        this.enqueue(() => this.recoverAudio());
+      }
+    }, delay);
+  }
+
+  // ==========================================
+  // STATE
   // ==========================================
 
   shouldSuspend() {
@@ -174,9 +226,11 @@ export default class AudioLifecycleManager {
 
     this.lastSuspendReason = reason;
 
-    return this.enqueue(() => {
-      return this.applySuspension();
-    });
+    this.recoveryGeneration++;
+
+    this.clearRecoveryTimer();
+
+    return this.enqueue(() => this.applySuspension());
   }
 
   resume(reason = "manual") {
@@ -186,13 +240,15 @@ export default class AudioLifecycleManager {
 
     this.suspendReasons.delete(reason);
 
-    return this.enqueue(() => {
-      return this.recoverAudio();
-    });
+    if (this.shouldSuspend()) {
+      return Promise.resolve(false);
+    }
+
+    return this.enqueue(() => this.recoverAudio());
   }
 
   // ==========================================
-  // SUSPEND AUDIO
+  // SUSPEND
   // ==========================================
 
   async applySuspension() {
@@ -204,12 +260,15 @@ export default class AudioLifecycleManager {
 
     this.isSuspended = true;
 
-    this.requiresUserGesture = false;
-
-    // Stop short gameplay sounds so they
-    // do not continue after returning.
+    this.clearRecoveryTimer();
 
     this.audio.stopChannel("sound");
+
+    // Prevent previously scheduled notes
+    // from playing unexpectedly after recovery.
+    if (this.music.isPlaying) {
+      this.music.handleAudioUnavailable();
+    }
 
     const context = this.audio.context;
 
@@ -218,14 +277,77 @@ export default class AudioLifecycleManager {
     }
 
     if (context.state === "running") {
-      await context.suspend();
+      try {
+        // Suspend is generally prompt, but do
+        // not allow an unresolved browser call
+        // to block the lifecycle queue.
+        const operation = context.suspend();
+
+        const outcome = await this.waitForOperation(
+          operation,
+          this.maxRecoveryWait,
+        );
+
+        if (outcome === "timeout") {
+          console.warn("[AudioLifecycle] Suspension timed out.");
+        }
+      } catch (error) {
+        console.warn("[AudioLifecycle] Suspension failed:", error);
+
+        return false;
+      }
     }
 
     return true;
   }
 
   // ==========================================
-  // RECOVER AUDIO
+  // BOUNDED PROMISE WAIT
+  // ==========================================
+
+  waitForOperation(promise, timeout = 2500) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+
+      const timer = setTimeout(() => {
+        if (settled) {
+          return;
+        }
+
+        settled = true;
+
+        resolve("timeout");
+      }, timeout);
+
+      Promise.resolve(promise).then(
+        () => {
+          if (settled) {
+            return;
+          }
+
+          settled = true;
+
+          clearTimeout(timer);
+
+          resolve("completed");
+        },
+        (error) => {
+          if (settled) {
+            return;
+          }
+
+          settled = true;
+
+          clearTimeout(timer);
+
+          reject(error);
+        },
+      );
+    });
+  }
+
+  // ==========================================
+  // AUDIO RECOVERY
   // ==========================================
 
   async recoverAudio() {
@@ -237,13 +359,7 @@ export default class AudioLifecycleManager {
 
     const context = this.audio.context;
 
-    if (!context) {
-      this.requiresUserGesture = true;
-
-      return false;
-    }
-
-    if (context.state === "closed") {
+    if (!context || context.state === "closed") {
       this.requiresUserGesture = true;
 
       return false;
@@ -251,19 +367,34 @@ export default class AudioLifecycleManager {
 
     this.isRecovering = true;
 
+    const generation = ++this.recoveryGeneration;
+
     this.recoveryAttempts++;
 
     try {
       if (context.state !== "running") {
-        await context.resume();
+        const outcome = await this.waitForOperation(
+          context.resume(),
+          this.maxRecoveryWait,
+        );
+
+        if (outcome === "timeout") {
+          this.requiresUserGesture = true;
+
+          this.failedRecoveries++;
+
+          console.warn("[AudioLifecycle] Recovery timed out.");
+
+          return false;
+        }
       }
 
-      if (this.isDestroyed) {
+      if (this.isDestroyed || generation !== this.recoveryGeneration) {
         return false;
       }
 
       if (this.shouldSuspend()) {
-        await this.applySuspension();
+        this.enqueue(() => this.applySuspension());
 
         return false;
       }
@@ -284,10 +415,17 @@ export default class AudioLifecycleManager {
 
       this.lastRecoveryTime = Date.now();
 
-      // Restore saved audio settings while
-      // preserving current music intensity.
+      this.clearRecoveryTimer();
 
       this.transitions.refreshSettings();
+
+      // The music scheduler will continue
+      // from its next available step.
+      if (this.music.isPlaying) {
+        this.music.schedule();
+      }
+
+      console.log("[AudioLifecycle] Audio recovered.");
 
       return true;
     } catch (error) {
@@ -295,10 +433,7 @@ export default class AudioLifecycleManager {
 
       this.failedRecoveries++;
 
-      console.warn(
-        "[AudioLifecycle] Audio recovery requires interaction.",
-        error,
-      );
+      console.warn("[AudioLifecycle] Recovery failed:", error);
 
       return false;
     } finally {
@@ -349,62 +484,70 @@ export default class AudioLifecycleManager {
       this.suspendReasons.delete("window-blur");
     }
 
-    this.enqueue(() => {
-      return this.recoverAudio();
-    });
+    this.enqueue(() => this.recoverAudio());
+  }
+
+  handlePageFreeze() {
+    this.suspend("page-frozen");
+  }
+
+  handlePageResume() {
+    this.resume("page-frozen");
   }
 
   // ==========================================
-  // USER INTERACTION RECOVERY
+  // USER GESTURE
   // ==========================================
 
-  async handleUserGesture() {
+  handleUserGesture() {
     if (this.isDestroyed || document.hidden) {
       return;
     }
 
-    if (document.hasFocus()) {
-      this.suspendReasons.delete("window-blur");
-    }
-
-    this.suspendReasons.delete("visibility");
+    this.suspendReasons.delete("window-blur");
 
     if (this.shouldSuspend()) {
       return;
     }
 
-    try {
-      // AudioManager already provides
-      // initial browser audio unlocking.
+    // Call AudioManager.unlock() directly
+    // from the trusted user gesture rather
+    // than after an asynchronous queue.
+    const unlockPromise = this.audio.unlock();
 
-      if (!this.audio.isReady()) {
-        await this.audio.unlock();
-      }
+    this.attachAudioContext();
 
-      if (this.isDestroyed) {
-        return;
-      }
+    // Do not block the event handler.
+    Promise.resolve(unlockPromise)
+      .then(() => {
+        if (this.isDestroyed) {
+          return;
+        }
 
-      this.attachAudioContext();
+        this.attachAudioContext();
 
-      if (
-        this.requiresUserGesture ||
-        this.isSuspended ||
-        this.audio.context?.state !== "running"
-      ) {
-        this.enqueue(() => {
-          return this.recoverAudio();
-        });
-      }
-    } catch (error) {
-      this.requiresUserGesture = true;
+        const context = this.audio.context;
 
-      console.warn("[AudioLifecycle] Audio unlock failed.", error);
-    }
+        if (!this.shouldSuspend() && context && context.state !== "running") {
+          this.enqueue(() => this.recoverAudio());
+        }
+
+        if (context?.state === "running") {
+          this.isSuspended = false;
+          this.requiresUserGesture = false;
+        }
+      })
+      .catch((error) => {
+        if (!this.isDestroyed) {
+          this.requiresUserGesture = true;
+
+          console.warn("[AudioLifecycle] Gesture recovery failed:", error);
+        }
+      });
   }
 
   // ==========================================
-  // AUDIO CONTEXT STATE CHANGE
+  // CONTEXT STATE CHANGE
   // ==========================================
 
   handleContextStateChange() {
@@ -417,15 +560,12 @@ export default class AudioLifecycleManager {
     switch (state) {
       case "running":
         if (this.shouldSuspend()) {
-          this.enqueue(() => {
-            return this.applySuspension();
-          });
+          this.enqueue(() => this.applySuspension());
 
           return;
         }
 
         this.isSuspended = false;
-
         this.requiresUserGesture = false;
 
         break;
@@ -436,13 +576,14 @@ export default class AudioLifecycleManager {
 
         if (!this.shouldSuspend()) {
           this.requiresUserGesture = true;
+
+          this.scheduleRecovery();
         }
 
         break;
 
       case "closed":
         this.isSuspended = true;
-
         this.requiresUserGesture = true;
 
         break;
@@ -473,13 +614,15 @@ export default class AudioLifecycleManager {
 
       suspendReasons: [...this.suspendReasons],
 
-      lastSuspendReason: this.lastSuspendReason,
+      recoveryTimerActive: this.recoveryTimer !== null,
 
       recoveryAttempts: this.recoveryAttempts,
 
       successfulRecoveries: this.successfulRecoveries,
 
       failedRecoveries: this.failedRecoveries,
+
+      lastSuspendReason: this.lastSuspendReason,
 
       lastRecoveryTime: this.lastRecoveryTime,
 
@@ -497,13 +640,10 @@ export default class AudioLifecycleManager {
 
   resetStatistics() {
     this.recoveryAttempts = 0;
-
     this.successfulRecoveries = 0;
-
     this.failedRecoveries = 0;
 
     this.lastRecoveryTime = null;
-
     this.lastSuspendReason = null;
   }
 
@@ -517,17 +657,18 @@ export default class AudioLifecycleManager {
     }
 
     this.isDestroyed = true;
-
     this.isStarted = false;
 
-    this.removeListeners();
+    this.recoveryGeneration++;
 
+    this.clearRecoveryTimer();
+
+    this.removeListeners();
     this.detachAudioContext();
 
     this.suspendReasons.clear();
 
     this.requiresUserGesture = false;
-
     this.isRecovering = false;
   }
 }

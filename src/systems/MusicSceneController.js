@@ -229,7 +229,10 @@ export default class MusicSceneController {
 
     // Main menu.
 
-    if (this.isSceneActive("MainMenuScene")) {
+    if (
+      this.isSceneActive("MainMenuScene") ||
+      this.isSceneActive("GameModeSelectScene")
+    ) {
       return this.createProfile(
         "main-menu",
 

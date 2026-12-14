@@ -106,7 +106,7 @@ export default class MainMenuScene extends Phaser.Scene {
       hoverColor: THEME.COLORS.SECONDARY_HOVER,
 
       onClick: () => {
-        this.showNotification("More game modes coming soon!");
+        this.navigateTo("GameModeSelectScene");
       },
     });
 
