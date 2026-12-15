@@ -5,7 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:crazygames": "node scripts/portal-runner.mjs crazygames dev",
+    "dev:poki": "node scripts/portal-runner.mjs poki dev",
     "build": "vite build",
+    "build:crazygames": "node scripts/portal-runner.mjs crazygames build",
+    "build:poki": "node scripts/portal-runner.mjs poki build",
     "preview": "vite preview"
   },
   "devDependencies": {
