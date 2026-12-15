@@ -105,45 +105,39 @@ export default class TimeAttackScene extends InfiniteGameScene {
 
   layoutSetup() {
     if (!this.setupOpen) return;
-    const width = this.scale.width;
-    const height = this.scale.height;
-    const landscape = width > height * 1.3;
-    const panelWidth = Math.min(width - 20, landscape ? 620 : 370);
-    const panelHeight = Math.min(height - 12, landscape ? 275 : 405);
-    const cx = width / 2;
-    const cy = height / 2;
-    const x = cx - panelWidth / 2;
-    const y = cy - panelHeight / 2;
-    const compact = panelHeight < 350;
-    const topGap = compact ? 32 : 43;
-    this.setupOverlay.clear().fillStyle(0x020617, 0.94).fillRect(0, 0, width, height);
-    this.setupPanel.clear().fillStyle(0x151d30, 1)
-      .fillRoundedRect(x, y, panelWidth, panelHeight, 16)
-      .lineStyle(2, 0xfbbf24, 0.7).strokeRoundedRect(x, y, panelWidth, panelHeight, 16);
-    this.setupTitle.setFontSize(compact ? 23 : 29).setPosition(cx, y + (compact ? 23 : 35));
-    this.setupSubtitle.setPosition(cx, y + (compact ? 47 : 65));
-    const columns = landscape ? 4 : 2;
-    const gap = 8;
-    const bw = (panelWidth - 36 - gap * (columns - 1)) / columns;
-    const bh = compact ? 35 : 44;
-    const gridTop = y + topGap + (compact ? 35 : 54);
-    this.setupButtons.forEach((button, index) => {
-      const col = index % columns;
-      const row = Math.floor(index / columns);
-      const bx = x + 18 + bw / 2 + col * (bw + gap);
-      const by = gridTop + row * (bh + gap);
-      button.resize(bw, bh);
-      button.setPosition(bx, by);
-      button.label.setFontSize(compact ? 12 : 15);
-    });
-    const rows = Math.ceil(4 / columns);
-    const bottomGrid = gridTop + (rows - 1) * (bh + gap) + bh / 2;
-    const remaining = Math.max(80, y + panelHeight - bottomGrid);
-    this.setupRecord.setPosition(cx, bottomGrid + Math.min(25, remaining * 0.26));
-    this.startButton.resize(Math.min(panelWidth - 38, 290), compact ? 33 : 44);
-    this.startButton.setPosition(cx, bottomGrid + Math.min(60, remaining * 0.55));
-    this.backButton.resize(Math.min(panelWidth - 38, 290), compact ? 30 : 40);
-    this.backButton.setPosition(cx, y + panelHeight - (compact ? 20 : 28));
+    const width = this.scale.width, height = this.scale.height;
+    const columns = width > height * 1.3 ? 4 : 2;
+    const rows = Math.ceil(DURATIONS.length / columns);
+    const pw = Math.min(width - 20, columns === 4 ? 620 : 370);
+    const ph = Math.min(height - 12, columns === 4 ? 275 : 405);
+    const cx = width / 2, x = cx - pw / 2, y = (height - ph) / 2;
+    // Allocate the entire vertical stack before positioning any controls.
+    const gap = 8, pad = 12;
+    const units = [30, 20, ...Array(rows).fill(42), 20, 42, 38];
+    const factor = Math.min(1, (ph - 2 * pad) / (units.reduce((a,b)=>a+b,0) + gap * (units.length-1)));
+    const total = (units.reduce((a,b)=>a+b,0) + gap * (units.length-1)) * factor;
+    let cursor = y + (ph - total) / 2;
+    const next = h => { const center = cursor + h * factor / 2; cursor += (h + gap) * factor; return center; };
+    this.setupOverlay.clear().fillStyle(0x020617, 0.94).fillRect(0,0,width,height);
+    this.setupPanel.clear().fillStyle(0x151d30,1).fillRoundedRect(x,y,pw,ph,16)
+      .lineStyle(2,0xfbbf24,0.7).strokeRoundedRect(x,y,pw,ph,16);
+    this.setupTitle.setFontSize(Math.floor(27*factor)).setPosition(cx,next(30));
+    this.setupSubtitle.setFontSize(Math.floor(15*factor)).setPosition(cx,next(20));
+    const bw = (pw - 36 - gap*(columns-1))/columns;
+    for (let row=0; row<rows; row++) {
+      const by=next(42);
+      for (let col=0; col<columns; col++) {
+        const button=this.setupButtons[row*columns+col];
+        if (!button) continue;
+        button.resize(bw,42*factor).setPosition(x+18+bw/2+col*(bw+gap),by);
+        button.label.setFontSize(Math.floor(15*factor));
+      }
+    }
+    this.setupRecord.setFontSize(Math.floor(15*factor)).setPosition(cx,next(20));
+    this.startButton.resize(Math.min(pw-38,290),42*factor).setPosition(cx,next(42));
+    this.startButton.label.setFontSize(Math.floor(15*factor));
+    this.backButton.resize(Math.min(pw-38,290),38*factor).setPosition(cx,next(38));
+    this.backButton.label.setFontSize(Math.floor(13*factor));
   }
 
   selectDuration(seconds) {
@@ -152,7 +146,12 @@ export default class TimeAttackScene extends InfiniteGameScene {
     this.remainingTimeMs = seconds * 1000;
     this.setupButtons.forEach((button, index) => {
       const value = DURATIONS[index];
-      button.setText(value === seconds ? `✓ ${value / 60} MIN` : `${value / 60} MIN`);
+      const selected = value === seconds;
+      button.setText(selected ? `✓ ${value / 60} MIN` : `${value / 60} MIN`);
+      button.options.color = selected ? 0xfbbf24 : 0x334155;
+      button.options.hoverColor = selected ? 0xfde68a : 0x475569;
+      button.label.setColor(selected ? "#080b16" : "#ffffff");
+      button.drawBackground();
     });
     this.setupRecord?.setText(`BEST SCORE: ${GameModeProgressManager.getTimeAttackStats(seconds).highScore}`);
     this.timerText?.setText(formatTime(this.remainingTimeMs));

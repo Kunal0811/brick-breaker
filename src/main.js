@@ -4,6 +4,7 @@ import gameConfig from './config/gameConfig.js';
 
 // Phase 9: personal statistics and achievements, with no backend.
 import { installPhase9 } from './systems/Phase9Integration.js';
+import { installBranding } from './systems/BrandingIntegration.js';
 import { installPhase10 } from './systems/Phase10Integration.js';
 
 // Existing audio systems remain unchanged.
@@ -17,6 +18,7 @@ import { createGameplayTrack } from './audio/GameplayMusic.js';
 
 installPhase9(gameConfig);
 installPhase10(gameConfig);
+installBranding();
 
 const audioManager = AudioManager.getInstance();
 const musicManager = MusicManager.getInstance();
