@@ -30,3 +30,7 @@ dist/
 *.local
 .vscode/
 .DS_Store
+
+# Game publishing archives
+brick-breaker-*-upload.zip
+brick-breaker-phase*.zip
