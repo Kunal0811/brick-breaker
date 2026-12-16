@@ -45,7 +45,8 @@ export default class InfiniteGameScene extends GameScene {
     };
     this.gameState.lives = this.levelData.lives;
     this.ballManager.baseSpeed = this.getStartingSpeed();
-    for (const ball of this.ballManager.getBalls()) ball.speed = this.ballManager.baseSpeed;
+    for (const ball of this.ballManager.getBalls())
+      ball.speed = this.ballManager.baseSpeed;
     super.createCollisions();
   }
 
@@ -73,7 +74,9 @@ export default class InfiniteGameScene extends GameScene {
     this.levelIntroActive = false;
     this.physics.resume();
     this.gameState.setState(STATES.READY);
-    this.instructionText.setText("Press SPACE or Tap to Launch").setVisible(true);
+    this.instructionText
+      .setText("Press SPACE or Tap to Launch")
+      .setVisible(true);
     this.hud.backButton.setEnabled(true);
     this.hud.pauseButton.setEnabled(true);
   }
@@ -128,14 +131,18 @@ export default class InfiniteGameScene extends GameScene {
       newRecord: result?.newRecord ?? false,
     });
     const panel = this.resultPanel;
-    panel.title.setText(this.mode === GAME_MODES.SURVIVAL ? "SURVIVAL OVER" : "ENDLESS RUN OVER");
+    panel.title.setText(
+      this.mode === GAME_MODES.SURVIVAL ? "SURVIVAL OVER" : "ENDLESS RUN OVER",
+    );
     panel.subtitle.setText("INFINITE BRICKS");
     panel.recordText.setVisible(false);
     panel.bricksLabel.setText("BRICKS BROKEN");
     panel.bricksValue.setText(String(this.gameState.destroyedBricks));
     panel.progressLabel.setText("BRICK REFILLS");
     panel.progressBar.setProgress(1, false);
-    panel.progressValue.setText(String(Math.max(0, this.brickManager.batchCount - 1)));
+    panel.progressValue.setText(
+      String(Math.max(0, this.brickManager.batchCount - 1)),
+    );
     panel.primaryButton.setText("PLAY AGAIN");
     panel.levelsButton.setText("GAME MODES");
     panel.footer.setText(`${Math.floor(this.runElapsedMs / 1000)}s played`);
@@ -148,9 +155,13 @@ export default class InfiniteGameScene extends GameScene {
     this.isLeaving = true;
     this.paddle.stop();
     this.physics.pause();
-    const started = this.transitions.start("GameModeSelectScene", {}, {
-      duration: TRANSITION_CONFIG.DURATIONS.GAME_TO_LEVELS,
-    });
+    const started = this.transitions.start(
+      "GameModeSelectScene",
+      {},
+      {
+        duration: TRANSITION_CONFIG.DURATIONS.GAME_TO_LEVELS,
+      },
+    );
     if (!started) this.scene.start("GameModeSelectScene");
   }
 
@@ -161,17 +172,25 @@ export default class InfiniteGameScene extends GameScene {
 
   handleResize() {
     if (this.isLeaving || !this.paddle?.body || !this.hud?.scene) return;
-    const before = { left: this.left, width: this.playWidth, top: this.playTop, height: this.playHeight };
+    const before = {
+      left: this.left,
+      width: this.playWidth,
+      top: this.playTop,
+      height: this.playHeight,
+    };
     const positions = this.ballManager.getBalls().map((ball) => ({
-      ball, x: ball.x, y: ball.y,
-      vx: ball.body?.velocity.x ?? 0, vy: ball.body?.velocity.y ?? 0,
+      ball,
+      x: ball.x,
+      y: ball.y,
+      vx: ball.body?.velocity.x ?? 0,
+      vy: ball.body?.velocity.y ?? 0,
     }));
     this.visualEffects?.clear();
     this.createPlayArea();
     const paddleWidth = this.getPaddleWidth();
     this.paddle.setSize(paddleWidth, GAME_CONSTANTS.PADDLE.HEIGHT);
     this.paddle.body.setSize(paddleWidth, GAME_CONSTANTS.PADDLE.HEIGHT, true);
-    this.paddle.body.reset(this.scale.width / 2, this.playHeight - 55);
+    this.paddle.body.reset(this.scale.width / 2, this.getPaddleY());
     this.brickManager.resize();
     for (const entry of positions) {
       const { ball } = entry;
@@ -180,20 +199,34 @@ export default class InfiniteGameScene extends GameScene {
         ball.followPaddle(this.paddle);
       } else {
         const xFactor = (entry.x - before.left) / Math.max(1, before.width);
-        const yFactor = (entry.y - before.top) / Math.max(1, before.height - before.top);
-        const x = Phaser.Math.Clamp(this.left + xFactor * this.playWidth, this.left + ball.ballRadius, this.right - ball.ballRadius);
-        const y = Phaser.Math.Clamp(this.playTop + yFactor * (this.playHeight - this.playTop), this.playTop + ball.ballRadius, this.playHeight - ball.ballRadius);
+        const yFactor =
+          (entry.y - before.top) / Math.max(1, before.height - before.top);
+        const x = Phaser.Math.Clamp(
+          this.left + xFactor * this.playWidth,
+          this.left + ball.ballRadius,
+          this.right - ball.ballRadius,
+        );
+        const y = Phaser.Math.Clamp(
+          this.playTop + yFactor * (this.playHeight - this.playTop),
+          this.playTop + ball.ballRadius,
+          this.playHeight - ball.ballRadius,
+        );
         ball.body.reset(x, y);
         ball.body.setVelocity(entry.vx, entry.vy);
       }
     }
     this.hud.layout();
-    this.instructionText.setPosition(this.scale.width / 2, this.playHeight * 0.7);
+    this.instructionText.setPosition(
+      this.scale.width / 2,
+      this.playHeight * 0.7,
+    );
     this.instructionText.setWordWrapWidth(Math.max(100, this.playWidth - 30));
     this.resultPanel?.layout();
     this.powerUpManager.clearDrops();
     if (this.powerUpManager.activeEffects.has("EXPAND_PADDLE")) {
-      this.powerUpManager.resizePaddle(GAME_CONSTANTS.POWER_UPS.TYPES.EXPAND_PADDLE.multiplier);
+      this.powerUpManager.resizePaddle(
+        GAME_CONSTANTS.POWER_UPS.TYPES.EXPAND_PADDLE.multiplier,
+      );
     }
     this.powerUpIndicator.refresh(this.powerUpManager.activeEffects);
     this.visualEffects?.update(0);
@@ -205,8 +238,12 @@ export default class InfiniteGameScene extends GameScene {
   }
 
   update(time, delta) {
-    const count = this.runStarted && !this.isLeaving && !this.isPaused &&
-      !this.transitions?.isBusy() && this.gameState?.isPlaying();
+    const count =
+      this.runStarted &&
+      !this.isLeaving &&
+      !this.isPaused &&
+      !this.transitions?.isBusy() &&
+      this.gameState?.isPlaying();
     super.update(time, delta);
     if (count) this.runElapsedMs += Math.max(0, delta);
   }

@@ -195,11 +195,18 @@ export default class GameScene extends Phaser.Scene {
     );
   }
 
+  getPaddleY() {
+    const isMobile =
+      this.sys.game.device.input.touch && !this.sys.game.device.os.desktop;
+
+    return this.playHeight - (isMobile ? 75 : 55);
+  }
+
   createPaddle() {
     this.paddle = new Paddle(
       this,
       this.scale.width / 2,
-      this.playHeight - 55,
+      this.getPaddleY(),
       this.getPaddleWidth(),
       GAME_CONSTANTS.PADDLE.HEIGHT,
     );
@@ -831,7 +838,7 @@ export default class GameScene extends Phaser.Scene {
   resetRound() {
     this.visualEffects?.clearTrails();
 
-    this.paddle.body.reset(this.scale.width / 2, this.playHeight - 55);
+    this.paddle.body.reset(this.scale.width / 2, this.getPaddleY());
 
     this.ballManager.resetRound();
 
@@ -1045,7 +1052,7 @@ export default class GameScene extends Phaser.Scene {
 
     this.paddle.body.setSize(paddleWidth, paddleHeight, true);
 
-    this.paddle.body.reset(this.scale.width / 2, this.playHeight - 55);
+    this.paddle.body.reset(this.scale.width / 2, this.getPaddleY());
 
     this.brickManager.resize();
 
